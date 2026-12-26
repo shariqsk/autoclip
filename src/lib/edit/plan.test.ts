@@ -164,12 +164,25 @@ describe('frameAt', () => {
 })
 
 describe('transitions', () => {
-  it('cuts straight between shots of the same footage', () => {
+  /** A transition between two shots of one clip, a couple of seconds apart in it. */
+  const blended = (p: EditPlan, offset: (shot: Shot) => number = () => 0) =>
+    p.shots.filter((shot, i) => {
+      if (!i || shot.transition.type === 'cut' || shot.transition.type === 'panels') return false
+      const before = p.shots[i - 1]
+      return Math.abs(offset(shot) + shot.srcStart - offset(before) - before.srcStart) < 3
+    })
+
+  it('cuts straight between shots of the same moment', () => {
     for (const style of STYLES) {
-      const one = makePlan(song, [fakeClip('only', 120, 30)], { style: style.id, length: 30, flow: 'peaks', variety: 0.5, seed: 3 })
+      const one = makePlan(song, [fakeClip('only', 120, 30)], { style: style.id, length: 30, flow: 'story', variety: 0.5, seed: 3 })
       expect(one.shots.length).toBeGreaterThan(4)
-      for (const shot of one.shots) if (shot.transition.type !== 'panels') expect(shot.transition).toEqual({ type: 'cut', duration: 0 })
+      expect(blended(one)).toEqual([])
     }
+  })
+
+  it('still uses transitions when all the footage is one long clip', () => {
+    const one = makePlan(song, [fakeClip('fight', 600, 300)], { style: 'smooth', length: 60, flow: 'story', variety: 0.5, seed: 3 })
+    expect(one.shots.some((s) => s.transition.type !== 'cut' && s.transition.type !== 'panels')).toBe(true)
   })
 
   it('opens on a collage when the style or you ask for one', () => {
@@ -182,13 +195,13 @@ describe('transitions', () => {
     expect(panels(makePlan(song, clips, { ...opts, style: 'hype', collage: true })).length).toBeGreaterThan(0)
   })
 
-  it('treats moments cut from one clip as the same footage', () => {
+  it('knows when moments cut from one clip overlap', () => {
     const moments = [
-      { ...fakeClip('m1', 20, 4), source: 'long' },
-      { ...fakeClip('m2', 20, 12), source: 'long' },
+      { ...fakeClip('m1', 6, 4), source: 'long', offset: 10 },
+      { ...fakeClip('m2', 6, 3), source: 'long', offset: 12 },
     ]
-    const plan = makePlan(song, moments, { style: 'hype', length: 30, flow: 'peaks', variety: 0.5, seed: 3 })
-    for (const shot of plan.shots) expect(shot.transition.type).toBe('cut')
+    const plan = makePlan(song, moments, { style: 'hype', length: 15, flow: 'peaks', variety: 0.5, seed: 3 })
+    expect(blended(plan, (shot) => moments.find((m) => m.id === shot.clipId)!.offset)).toEqual([])
   })
 })
 

@@ -2,6 +2,7 @@
 
 import type { Flow } from '../lib/edit/assign'
 import type { StyleId } from '../lib/edit/presets'
+import type { StoryChoice } from '../lib/edit/story'
 import type { LengthChoice } from '../lib/edit/window'
 import type { EffectLevels, LookFxId } from '../lib/fx/catalog'
 import type { Platform } from '../lib/share/post'
@@ -30,6 +31,8 @@ export interface Settings {
   framing: FitMode | 'style'
   /** Move through the footage from start to end, or put the strongest moments on the biggest hits. */
   flow: Flow
+  /** What the edit is about. 'auto' reads it from the footage and the song. */
+  story: StoryChoice
   /** How often it cuts: the style's own pace, or half or twice as often. */
   pace: Pace
   /** Cut on standout hits in the music (strums, stabs, fills), not only the beat. */
@@ -94,6 +97,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aspect: '9:16',
   framing: 'style',
   flow: 'story',
+  story: 'auto',
   pace: 'style',
   hitCuts: true,
   mix: { finish: 'some', action: 'some', broll: 'some', celebrate: 'some', talk: 'some', text: 'none' },

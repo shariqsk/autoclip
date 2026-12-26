@@ -2,11 +2,12 @@
 // who to keep out. Stars pull footage choice and framing their way; people you cut are avoided.
 
 import { faceFocus, framedOnStars, presence, type Presence } from '../lib/people/presence'
+import { faceMoods } from '../lib/people/expression'
 import { findPeople } from '../lib/people/cluster'
 import { scanClipFaces } from '../lib/people/client'
 import type { CastRole, Clip, ClipAnalysis, ClipFaces, Person } from '../lib/types'
 import { grabFaces } from '../lib/video/posters'
-import { recut } from './actions'
+import { facesFound, recut } from './actions'
 import { ASPECTS } from './settings'
 import { getState, setState, toast } from './store'
 
@@ -18,9 +19,9 @@ export function unscannedClips(s = getState()): Clip[] {
 let scanning = false
 
 /**
- * New footage gets its faces found quietly in the background when it has to be cropped hard for the
- * output's shape (wide footage in a vertical edit, say), where the faces make the crop, or when
- * you've already looked for people, so the cast keeps up with the bin.
+ * New footage gets its faces found quietly in the background when the story is told with them, when it
+ * has to be cropped hard for the output's shape (wide footage in a vertical edit, say), where the faces
+ * make the crop, or when you've already looked for people, so the cast keeps up with the bin.
  */
 export function scanNewClips() {
   const s = getState()
@@ -31,7 +32,8 @@ export function scanNewClips() {
     const a = c.analysis!.width / Math.max(1, c.analysis!.height)
     return Math.max(a / outAspect, outAspect / a) > 1.3
   })
-  if (cropped || (Object.keys(s.faces).length && unscannedClips(s).length)) void findPeopleInFootage({ quiet: true })
+  const wanted = cropped || s.settings.story !== 'classic' || Object.keys(s.faces).length > 0
+  if (wanted && unscannedClips(s).length) void findPeopleInFootage({ quiet: true })
 }
 
 /** Look for faces in every clip not searched yet (those added meanwhile too), then group them into people. */
@@ -77,6 +79,7 @@ async function regroup(quiet = false) {
   if (!people.length && !quiet) toast('No faces big enough to recognize in this footage.', 'info')
   // New footage of someone you starred or cut changes what the edit should show.
   if (people.some((p) => p.role)) recut()
+  else facesFound()
   await portraits()
 }
 
@@ -154,6 +157,13 @@ export function castPresence(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }
     cache.map.set(k, presence(clip.analysis, s.faces[clip.id], stars, cuts))
   }
   return cache.map.get(k)!
+}
+
+/** What the faces along a clip show (your stars' faces, when there are any), for telling stories. */
+export function clipFaceMoods(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }) {
+  const s = getState()
+  const stars = new Set(s.people.filter((p) => p.role === 'star').map((p) => p.id))
+  return faceMoods(clip.analysis, s.faces[clip.id], stars) ?? undefined
 }
 
 /**

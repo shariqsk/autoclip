@@ -5,18 +5,20 @@ import { analyzeClipFile, analyzeSongPcm, CLIP_WORKERS } from '../lib/analysis'
 import { audioContext, bufferFromSamples, decodeAudioFile, toAnalysisPcm } from '../lib/audio/decode'
 import { encodeWav } from '../lib/audio/wav'
 import { beatWords, groupWords, parseCaptionFile, titleCard, toEditTime } from '../lib/captions/parse'
+import type { AssignableClip } from '../lib/edit/assign'
 import { makePlan } from '../lib/edit/plan'
 import { getStyle } from '../lib/edit/presets'
 import { newSeed } from '../lib/edit/rng'
+import { pickStory } from '../lib/edit/story'
 import { speak, toWhisperPcm, transcribe, type ModelStatus } from '../lib/ml/client'
-import type { CaptionLine, Clip, EditPlan } from '../lib/types'
+import type { CaptionLine, Clip, EditPlan, SongAnalysis } from '../lib/types'
 import { clearSaved } from './persist'
 import { PACE } from './settings'
 import { desktop } from '../lib/desktop'
 import { linkProblem, parseLink, toFile } from '../lib/links'
 import { sliceAnalysis } from '../lib/video/moments'
 import { clipContent, readNewClips } from './content'
-import { castPresence, scanNewClips } from './people'
+import { castPresence, clipFaceMoods, scanNewClips } from './people'
 import { activeDraft, getState, setState, toast, updateClip, updateDraft, type AppState, type Download, type Draft } from './store'
 
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|weba)$/i
@@ -258,6 +260,45 @@ function maybeAutoEdit() {
 
 let draftCounter = 0
 
+/** The song as the planner should hear it. A drop set by hand replaces the ones found nearby and becomes the strongest. */
+function songToCut(analysis: SongAnalysis, drop: number | null): SongAnalysis {
+  if (drop === null) return analysis
+  const others = analysis.drops.filter((d) => Math.abs(d.time - drop) > 8).map((d) => ({ ...d, strength: d.strength * 0.8 }))
+  return { ...analysis, drops: [{ time: drop, strength: 1 }, ...others].sort((a, b) => a.time - b.time) }
+}
+
+/** Everything known about a clip that bears on where it goes in the edit. */
+function footageOf(c: Clip): AssignableClip {
+  const clip = { id: c.id, analysis: c.analysis! }
+  const cast = castPresence(clip)
+  return {
+    ...clip,
+    kind: c.kind,
+    pin: c.pin,
+    source: c.momentOf,
+    offset: c.offset,
+    share: c.share,
+    star: cast?.star,
+    avoid: cast?.avoid,
+    others: cast?.others,
+    content: clipContent(clip),
+    faces: clipFaceMoods(clip),
+  }
+}
+
+/** Faces were found after the cut: if the story is told with them, tell it again. */
+export function facesFound() {
+  const s = getState()
+  const d = activeDraft(s)
+  const analysis = s.song?.analysis
+  if (!d || !analysis || s.settings.story === 'classic') return
+  const better =
+    s.settings.story !== 'auto' ||
+    pickStory(songToCut(analysis, s.dropOverride), { start: d.plan.songStart, end: d.plan.songEnd }, readyClips().map(footageOf)) !==
+      d.plan.story
+  if (better) footageChanged()
+}
+
 /**
  * Make a new draft. A remix keeps the active draft's locked shots and rolls a new seed. `recut`
  * (used when you change the style, length or order) replaces the active draft instead, unless
@@ -268,52 +309,24 @@ export function makeEdit(opts: { remix?: boolean; recut?: boolean } = {}) {
   const analysis = s.song?.analysis
   const clips = readyClips()
   if (!analysis) return toast('Add a song first.', 'error')
-  // A drop set by hand replaces the detected ones nearby and becomes the strongest.
-  const song =
-    s.dropOverride === null
-      ? analysis
-      : {
-          ...analysis,
-          drops: [
-            { time: s.dropOverride, strength: 1 },
-            ...analysis.drops.filter((d) => Math.abs(d.time - s.dropOverride!) > 8).map((d) => ({ ...d, strength: d.strength * 0.8 })),
-          ].sort((a, b) => a.time - b.time),
-        }
+  const song = songToCut(analysis, s.dropOverride)
   if (!clips.length) return toast('Add some clips first.', 'error')
   const current = activeDraft(s)
   const style = s.settings.style
-  const plan = makePlan(
-    song,
-    clips.map((c) => {
-      const cast = castPresence({ id: c.id, analysis: c.analysis! })
-      return {
-        id: c.id,
-        kind: c.kind,
-        analysis: c.analysis!,
-        pin: c.pin,
-        source: c.momentOf,
-        offset: c.offset,
-        share: c.share,
-        star: cast?.star,
-        avoid: cast?.avoid,
-        others: cast?.others,
-        content: clipContent({ id: c.id, analysis: c.analysis! }),
-      }
-    }),
-    {
-      style,
-      length: s.settings.length,
-      flow: s.settings.flow,
-      pace: PACE[s.settings.pace],
-      hitCuts: s.settings.hitCuts,
-      collage: s.settings.collage === 'style' ? undefined : s.settings.collage,
-      mix: s.settings.mix,
-      variety: s.settings.variety,
-      seed: newSeed(),
-      window: s.windowOverride ?? undefined,
-      locked: opts.remix && current && current.style === style ? current.plan.shots.filter((x) => x.locked) : undefined,
-    },
-  )
+  const plan = makePlan(song, clips.map(footageOf), {
+    style,
+    length: s.settings.length,
+    flow: s.settings.flow,
+    story: s.settings.story,
+    pace: PACE[s.settings.pace],
+    hitCuts: s.settings.hitCuts,
+    collage: s.settings.collage === 'style' ? undefined : s.settings.collage,
+    mix: s.settings.mix,
+    variety: s.settings.variety,
+    seed: newSeed(),
+    window: s.windowOverride ?? undefined,
+    locked: opts.remix && current && current.style === style ? current.plan.shots.filter((x) => x.locked) : undefined,
+  })
   if (opts.recut && current && !current.edited && !current.starred) {
     const name = current.name.replace(/^\S+/, getStyle(style).name)
     updateDraft(current.id, { plan, style, name, thumb: undefined, captionsOverride: undefined, past: [], future: [] })

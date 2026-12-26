@@ -13,7 +13,7 @@
 // Every boundary sits on a beat (half-beats only in the last moments of a build), and no shot is
 // shorter than the style allows, however fast the song is.
 
-import type { Hit, ShotPhase, SongAnalysis } from '../types'
+import type { Hit, Mood, ShotPhase, SongAnalysis } from '../types'
 import type { StylePreset } from './presets'
 import type { Rng } from './rng'
 import type { SongWindow } from './window'
@@ -37,6 +37,8 @@ export interface Slot {
   buildProgress?: number
   /** This shot starts on a hit in the music (a strum, a stab, a fill), not just a beat. */
   hit?: boolean
+  /** What the story wants here (see story.ts). */
+  mood?: Mood
   /** Human-readable "why this cut is here". */
   reason: string
 }

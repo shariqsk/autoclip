@@ -6,9 +6,9 @@ import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// The face models (detector, landmarks, recognition) ship with the app under models/face/, copied
+// The face models (detector, landmarks, recognition, expression) ship with the app under models/face/, copied
 // from the face-api package at build time and served from it in dev, so finding people works offline.
-const FACE_MODELS = ['ssd_mobilenetv1_model', 'face_landmark_68_model', 'face_recognition_model']
+const FACE_MODELS = ['ssd_mobilenetv1_model', 'face_landmark_68_model', 'face_recognition_model', 'face_expression_model']
 function faceModels(): Plugin {
   const dir = path.resolve('node_modules/@vladmandic/face-api/model')
   const files = FACE_MODELS.flatMap((m) => [`${m}-weights_manifest.json`, `${m}.bin`])

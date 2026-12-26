@@ -1,10 +1,11 @@
 // Finding faces in a clip: decode frames a couple of times a second, detect every face with
-// SSD-MobileNet, and give each one a 128-number identity fingerprint (face-api's recognition net), all
-// on this device. Runs in a worker; the models ship with the app under models/face/.
+// SSD-MobileNet, give each one a 128-number identity fingerprint (face-api's recognition net) and read
+// its expression, all on this device. Runs in a worker; the models ship with the app under models/face/.
 
 import * as faceapi from '@vladmandic/face-api'
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny'
 import type { FaceSighting } from '../types'
+import { foldExpression } from './expression'
 
 const WIDTH = 640
 /** Faces smaller than this share of the frame height are crowd, not cast. */
@@ -48,6 +49,7 @@ function load(modelUrl: string): Promise<void> {
       faceapi.nets.ssdMobilenetv1.loadFromUri(modelUrl),
       faceapi.nets.faceLandmark68Net.loadFromUri(modelUrl),
       faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl),
+      faceapi.nets.faceExpressionNet.loadFromUri(modelUrl),
     ])
   })()
   ready.catch(() => (ready = null))
@@ -92,6 +94,7 @@ export async function scanFaces(
         const found = await faceapi
           .detectAllFaces(pixels as unknown as faceapi.TNetInput, detector)
           .withFaceLandmarks()
+          .withFaceExpressions()
           .withFaceDescriptors()
         for (const f of found) {
           const b = f.detection.box
@@ -101,6 +104,7 @@ export async function scanFaces(
             box: [b.x / WIDTH, b.y / h, b.width / WIDTH, b.height / h].map((v) => Math.round(v * 1000) / 1000) as FaceSighting['box'],
             score: Math.round(f.detection.score * 100) / 100,
             descriptor: f.descriptor,
+            expression: foldExpression(f.expressions),
           })
         }
       } finally {

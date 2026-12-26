@@ -5,6 +5,8 @@ import { assignFootage, type AssignableClip, type Assignment, type Flow } from '
 import { getStyle, type StyleId, type StylePreset } from './presets'
 import { createRng, weightedPick, type Rng } from './rng'
 import { buildHits, buildSlots, type Slot } from './slots'
+import { moodFx, moodSpeed, pickStory, tellStory, type StoryChoice } from './story'
+import { sameMoment, transitionLength } from './transitions'
 import { chooseWindow, type LengthChoice, type SongWindow } from './window'
 
 export interface PlanOptions {
@@ -12,6 +14,8 @@ export interface PlanOptions {
   length: LengthChoice
   /** Move through the footage from start to end, or put the strongest moments on the biggest hits. */
   flow: Flow
+  /** What the edit is about; 'auto' reads it from the footage and the song. Defaults to the highlights. */
+  story?: StoryChoice
   /** 0–1: how adventurous a remix is. */
   variety: number
   seed: number
@@ -33,6 +37,8 @@ export interface PlanOptions {
 const FX_SCALE: Record<Slot['role'], number> = { tease: 1, intro: 0.35, build: 0.8, hero: 1, flurry: 1, ride: 0.6, outro: 0.3 }
 
 function speedFor(slot: Slot, style: StylePreset, beatPeriod: number): SpeedRamp {
+  const own = moodSpeed(slot)
+  if (own) return own
   const beats = (slot.end - slot.start) / beatPeriod
   switch (slot.role) {
     case 'hero':
@@ -72,12 +78,9 @@ function transitionFor(slots: Slot[], i: number, style: StylePreset, beatPeriod:
       weights = { cut: 1 }
   }
   const type: TransitionType = weightedPick(rng, weights)
-  if (type === 'cut') return { type, duration: 0 }
-  const shortest = Math.min(slot.end - slot.start, slots[i - 1].end - slots[i - 1].start)
   // Picture in picture plays out over a couple of beats; the rest are quick.
-  if (type === 'panels') return { type, duration: Math.max(0.3, Math.min(beatPeriod * 2, shortest * 0.9)) }
-  const duration = Math.max(0.08, Math.min(style.transitionBeats * beatPeriod, shortest * 0.45))
-  return { type, duration }
+  const base = type === 'panels' ? beatPeriod / 2 : style.transitionBeats * beatPeriod
+  return { type, duration: transitionLength(type, base, slots[i - 1], slot) }
 }
 
 function fxFor(slot: Slot, style: StylePreset): ShotFx {
@@ -104,7 +107,9 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
   const window = opts.window ?? chooseWindow(song, opts.length)
   const beatPeriod = 60 / Math.max(40, song.bpm)
 
-  const slots = buildSlots(song, window, style, rng, { hitCuts: opts.hitCuts, pace: opts.pace })
+  const story = opts.story === 'auto' ? pickStory(song, window, clips) : (opts.story ?? 'classic')
+  const slots = tellStory(buildSlots(song, window, style, rng, { hitCuts: opts.hitCuts, pace: opts.pace }), story)
+  const dropAt = slots.find((s) => s.role === 'hero')?.start ?? 0
   const speeds = slots.map((s) => speedFor(s, style, beatPeriod))
 
   // Locked shots keep their footage if their slot still exists.
@@ -117,7 +122,12 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
     }
   }
 
-  const assignments = assignFootage(slots, speeds, clips, rng, { flow: opts.flow, variety: opts.variety, fixed, mix: opts.mix })
+  const assignments = assignFootage(slots, speeds, clips, rng, {
+    flow: story === 'classic' ? opts.flow : 'mood',
+    variety: opts.variety,
+    fixed,
+    mix: opts.mix,
+  })
   const lockedByIndex = new Map([...fixed.keys()].map((i) => [i, opts.locked!.find((l) => Math.abs(l.start - slots[i].start) < 0.03)!]))
 
   const shots: Shot[] = []
@@ -133,11 +143,14 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
       srcStart: a.srcStart,
       speed: a.speed,
       transition: kept?.transition ?? transitionFor(slots, i, style, beatPeriod, rng),
-      fx: kept?.fx ?? fxFor(slot, style),
+      fx: kept?.fx ?? moodFx(fxFor(slot, style), story, slot, dropAt),
+      fxByHand: kept?.fxByHand,
+      vfx: kept?.vfx,
       reason: slot.reason,
       locked: !!kept,
       energy: slot.energy,
       phase: slot.role,
+      mood: slot.mood,
     })
   })
 
@@ -151,12 +164,16 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
     }
   }
 
-  // A transition into more of the same footage looks like a glitch, not a change of shot: cut instead.
-  const sourceOf = new Map(clips.map((c) => [c.id, c.source ?? c.id]))
+  // A transition into more of the same moment looks like a glitch, not a change of shot: cut instead.
+  const clipOf = new Map(clips.map((c) => [c.id, c]))
+  const footage = (shot: Shot) => {
+    const c = clipOf.get(shot.clipId)
+    return { source: c?.source ?? shot.clipId, at: (c?.offset ?? 0) + shot.srcStart }
+  }
   for (let i = 1; i < shots.length; i++) {
     // A collage is the exception: panels of two moments from one long clip are still a collage.
     const panels = shots[i].transition.type === 'panels'
-    if (!shots[i].locked && !panels && sourceOf.get(shots[i].clipId) === sourceOf.get(shots[i - 1].clipId)) {
+    if (!shots[i].locked && !panels && sameMoment(footage(shots[i - 1]), footage(shots[i]))) {
       shots[i].transition = { type: 'cut', duration: 0 }
     }
   }
@@ -170,6 +187,7 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
     fadeOut: style.outro.fade,
     captions: opts.captions ?? [],
     seed: opts.seed,
+    story,
   }
 }
 

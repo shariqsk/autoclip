@@ -1,0 +1,167 @@
+// Stories: what the edit is about, on top of how it is cut. A story gives every shot a mood (beaten,
+// posed, fighting, winning), holds the shots that need room to breathe, and dresses each one to match.
+// The classic arc has no moods: it cares about energy and nothing else.
+
+import type { Mood, ShotFx, SongAnalysis, SpeedRamp, StoryId } from '../types'
+import type { AssignableClip } from './assign'
+import type { Slot } from './slots'
+import type { SongWindow } from './window'
+
+export type StoryChoice = StoryId | 'auto'
+
+export interface Story {
+  id: StoryId
+  name: string
+  note: string
+  /** The story in three beats: before, on and after the drop. */
+  beats: [string, string, string]
+}
+
+export const STORIES: Story[] = [
+  {
+    id: 'classic',
+    name: 'Highlights',
+    note: 'The build, the biggest moment, then the action',
+    beats: ['Set the scene', 'Biggest moment', 'Non-stop action'],
+  },
+  {
+    id: 'comeback',
+    name: 'Comeback',
+    note: 'Down and out, then everything turns on the drop',
+    beats: ['Beaten, in grey', 'The turn', 'On top'],
+  },
+  {
+    id: 'downfall',
+    name: 'Downfall',
+    note: 'On top of the world until the drop takes it away',
+    beats: ['Winning', 'Caught', 'The colour drains'],
+  },
+  {
+    id: 'aura',
+    name: 'Aura',
+    note: 'Still, cold stares cut against bursts of fighting',
+    beats: ['The stare', 'The pose', 'Fight, pose, fight'],
+  },
+  {
+    id: 'rise',
+    name: 'The rise',
+    note: 'From nothing to the top, colour coming in on the way',
+    beats: ['The work', 'The breakthrough', 'The top'],
+  },
+]
+
+export const getStory = (id: StoryId) => STORIES.find((s) => s.id === id) ?? STORIES[0]
+
+/** The shortest a posed or beaten shot is held after the drop, in seconds: less and it isn't a pose. */
+const HOLD = 1.1
+/** After the drop, one posed shot for this many cuts of action. */
+const POSE_EVERY = 4
+
+function moodOf(story: StoryId, slot: Slot, afterDrop: boolean, nth: number): Mood | undefined {
+  const rising = (slot.buildProgress ?? 0) > 0.45
+  switch (story) {
+    case 'classic':
+      return undefined
+    case 'comeback':
+      if (slot.role === 'tease' || slot.role === 'hero') return 'fight'
+      if (!afterDrop) return slot.role === 'build' && rising ? 'fight' : 'low'
+      if (slot.role === 'flurry') return nth % POSE_EVERY === POSE_EVERY - 1 ? 'aura' : 'fight'
+      return 'triumph'
+    case 'downfall':
+      if (slot.role === 'hero') return 'fight'
+      if (afterDrop) return 'low'
+      return slot.role === 'build' ? 'fight' : 'triumph'
+    case 'aura':
+      if (slot.role === 'tease') return 'fight'
+      if (slot.role === 'flurry' || slot.role === 'ride') return nth % POSE_EVERY === POSE_EVERY - 1 ? 'aura' : 'fight'
+      return slot.role === 'build' && rising ? 'fight' : 'aura'
+    case 'rise':
+      if (slot.role === 'outro') return 'triumph'
+      if (slot.role === 'ride') return afterDrop ? 'aura' : 'calm'
+      return slot.role === 'intro' || (slot.role === 'build' && !rising) ? 'calm' : 'fight'
+  }
+}
+
+/** Give every slot its mood, and hold the ones that need time by running them over the cuts after. */
+export function tellStory(slots: Slot[], story: StoryId): Slot[] {
+  if (story === 'classic') return slots
+  const out: Slot[] = []
+  let afterDrop = false
+  let nth = 0
+  for (const slot of slots) {
+    const last = out[out.length - 1]
+    const held = last && (last.mood === 'aura' || last.mood === 'low') && (last.role === 'flurry' || last.role === 'ride')
+    if (held && last.role === slot.role && last.end - last.start < HOLD) {
+      last.end = slot.end
+      last.energy = Math.max(last.energy, slot.energy)
+      continue
+    }
+    const mood = moodOf(story, slot, afterDrop, nth)
+    out.push({ ...slot, mood, reason: mood ? `${REASONS[mood]} ${slot.reason}` : slot.reason })
+    if (slot.role === 'hero') {
+      afterDrop = true
+      nth = 0
+    } else if (afterDrop) nth++
+  }
+  return out
+}
+
+const REASONS: Record<Mood, string> = {
+  low: 'A low point.',
+  calm: 'A quiet moment.',
+  aura: 'A held pose.',
+  fight: 'In the thick of it.',
+  triumph: 'On top.',
+}
+
+/** How a mood plays, where the style's own speed for that part of the arc doesn't suit it. */
+export function moodSpeed(slot: Slot): SpeedRamp | null {
+  if (slot.role === 'hero' || !slot.mood) return null
+  if (slot.mood === 'low') return { kind: 'constant', speed: 0.55 }
+  if (slot.mood === 'aura') return { kind: 'constant', speed: 0.5 }
+  if (slot.mood === 'triumph' && slot.role !== 'intro') return { kind: 'constant', speed: 0.8 }
+  return null
+}
+
+/** Dress a shot for its story: where the colour goes, and quieter cameras on quiet moments. */
+export function moodFx(fx: ShotFx, story: StoryId, slot: Slot, dropAt: number): ShotFx {
+  if (!slot.mood) return fx
+  const quiet = slot.mood === 'low' || slot.mood === 'calm' || slot.mood === 'aura'
+  const out: ShotFx = quiet ? { ...fx, pulse: fx.pulse * 0.4, shake: fx.shake * 0.2, rgb: 0, push: Math.max(fx.push, 0.06) } : { ...fx }
+  const before = slot.start < dropAt - 0.01
+  if (story === 'comeback') out.mono = before && slot.role !== 'tease' ? 0.95 : 0
+  if (story === 'downfall') out.mono = before || slot.role === 'hero' ? 0 : 0.95
+  if (story === 'rise') out.mono = before ? Math.max(0, 1 - slot.start / Math.max(1, dropAt)) : 0
+  return out
+}
+
+/** Seconds of footage that clearly have something, for deciding whether a story can be told. */
+const secondsOf = (clips: AssignableClip[], has: (c: AssignableClip, i: number) => boolean) =>
+  clips.reduce((sum, c) => {
+    const { times } = c.analysis
+    const dt = times.length > 1 ? times[1] - times[0] : 0
+    return sum + times.filter((_, i) => has(c, i)).length * dt
+  }, 0)
+
+/**
+ * The story this footage and this part of the song tell best. Only faces say whether someone is beaten
+ * or posing, so until they've been found, or when they show neither, it's the highlights.
+ */
+export function pickStory(song: SongAnalysis, window: SongWindow, clips: AssignableClip[]): StoryId {
+  const usable = clips.filter((c) => c.pin !== 'skip' && c.faces)
+  if (!usable.length) return 'classic'
+  const length = window.end - window.start
+  const sad = secondsOf(usable, (c, i) => c.faces!.sad[i] > 0.5 && c.faces!.size[i] > 0.25)
+  const happy = secondsOf(usable, (c, i) => c.faces!.happy[i] > 0.5 && c.faces!.size[i] > 0.25)
+  const posed = secondsOf(usable, (c, i) => c.faces!.steely[i] > 0.6 && c.faces!.size[i] > 0.35 && c.analysis.motion[i] < 0.35)
+  const action = secondsOf(clips, (c, i) => c.analysis.interest[i] > 0.6)
+  const drop = song.drops.find((d) => d.time > window.start && d.time < window.end)?.time ?? window.start + length * 0.35
+  const level = (from: number, to: number) => {
+    const part = song.envelope.slice(Math.floor(from / song.envelopeRate), Math.max(1, Math.ceil(to / song.envelopeRate)))
+    return part.reduce((a, b) => a + b, 0) / Math.max(1, part.length)
+  }
+  const quietStart = level(window.start, drop) < level(drop, window.end) - 0.12
+  if (quietStart && sad > length * 0.08 && (happy > length * 0.05 || action > length * 0.3)) return 'comeback'
+  if (posed > length * 0.2 && action > length * 0.2) return 'aura'
+  return 'classic'
+}

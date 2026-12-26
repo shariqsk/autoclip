@@ -124,6 +124,8 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 
 **Export:** one-click presets for TikTok/Reels/Shorts, YouTube, Instagram feed and a 4K60 master, or set resolution (up to 4K), frame rate (24/30/60) and quality by hand. H.264 + AAC MP4, encoded in a few seconds on your hardware. Captions as `.srt` and the soundtrack as `.wav` too.
 
+**Find footage by name** (desktop app): press **Find**, type who the edit is about and AutoClip searches YouTube the way editors do: scene packs, highlights and b-roll together, or just walkouts, emotional moments or whatever you type. A misspelled name still works, and when nobody has made a scene pack the best other footage comes first. Tick the clips you want, find the song the same way (or keep the one you have) and press **Make the edit**. **Free to reuse only** keeps to videos marked Creative Commons. Footage of fights, matches and films usually belongs to a league or studio, and YouTube's terms don't allow downloads without permission, so only use what you have the rights to.
+
 **Songs and footage from links** (desktop app): paste a Spotify, YouTube, TikTok, Instagram, X or SoundCloud link, or just paste anywhere in the window. Spotify tracks are matched to the best upload of the song. Downloads run in parallel and retry on their own when a site refuses a stream.
 
 **And:** autosave (your song, clips and takes are kept on your device, so closing the app loses nothing), a one-click demo that shoots its own footage and synthesizes its own track, drag-and-drop anywhere, four layouts, and a keyboard for everything.
@@ -207,6 +209,8 @@ Releases are automated: push a tag like `v1.0.0` and GitHub Actions builds the W
 
 ```
 electron/main.mjs           desktop shell (serves the app from app://)
+electron/search.mjs         finding footage and songs by name
+electron/links.mjs          downloading them, and anything pasted as a link
 src/
 ├── App.tsx                 picks the layout's shell, mounts the dialogs
 ├── components/             sound, footage, stage, takes, rail (style, format, look, text, voice, sound), tape, dialogs

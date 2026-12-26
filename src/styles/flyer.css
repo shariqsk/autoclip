@@ -654,3 +654,8 @@
     }
   }
 }
+
+/* The headline type leaves the footage header room for icons only. */
+[data-layout='flyer'] .find-label {
+  display: none;
+}

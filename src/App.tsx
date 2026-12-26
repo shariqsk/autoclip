@@ -1,5 +1,6 @@
 import { DropOverlay } from './components/DropOverlay'
 import { ExportDialog } from './components/ExportDialog'
+import { FindDialog } from './components/FindDialog'
 import { LibraryDialog } from './components/LibraryDialog'
 import { HelpDialog } from './components/HelpDialog'
 import { LearnDialog } from './components/LearnDialog'
@@ -37,6 +38,7 @@ export default function App() {
       <HelpDialog />
       <LibraryDialog />
       <LinkDialog />
+      <FindDialog />
       <LearnDialog />
       <MomentsDialog />
       <DropOverlay />

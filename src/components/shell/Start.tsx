@@ -1,10 +1,10 @@
 // The ways in, shared by every layout's first screen: choose files, the demo, a link (desktop),
 // links in flight and the last project.
 
-import { ArrowRight, History, Link2 } from 'lucide-react'
+import { ArrowRight, History, Link2, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { desktop } from '../../lib/desktop'
-import { loadDemo, openLinkDialog } from '../../state/actions'
+import { loadDemo, openFinder, openLinkDialog } from '../../state/actions'
 import { loadSaved, restore, type SavedProject } from '../../state/persist'
 import { toast, useApp } from '../../state/store'
 import { Downloads } from '../Downloads'
@@ -81,10 +81,22 @@ export function Resume({ className }: { className?: string }) {
   )
 }
 
-/** Link form, downloads and the resume button, stacked. */
+export function FindButton({ className }: { className?: string }) {
+  if (!desktop) return null
+  return (
+    <button className={cx('start-link flex w-full items-center text-left', className)} onClick={() => openFinder('footage')}>
+      <Search className="mx-3 size-4 shrink-0 text-signal" />
+      <span className="min-w-0 flex-1 truncate py-3 pr-2 text-sm">Search a name: get scene packs, pick a song, make the edit</span>
+      <ArrowRight className="mr-3 size-4 shrink-0" />
+    </button>
+  )
+}
+
+/** Find by name, link form, downloads and the resume button, stacked. */
 export function StartExtras({ className }: { className?: string }) {
   return (
     <div className={cx('space-y-3', className)}>
+      <FindButton />
       <LinkForm />
       <Downloads className="start-downloads" />
       <Resume />

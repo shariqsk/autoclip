@@ -12,6 +12,18 @@ export const fmtTime = (t: number) => {
   return `${m}:${String(s).padStart(2, '0')}.${cs}`
 }
 
+/** A length as video sites show it: 4:05, or 1:02:03. */
+export const fmtLength = (t: number) => {
+  const total = Math.round(t)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = String(total % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+/** A big number, short: 1.2M. */
+export const fmtCount = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+
 /** Broadcast timecode: MM:SS:FF at 30 fps. */
 export const timecode = (t: number, fps = 30) => {
   const m = Math.floor(t / 60)

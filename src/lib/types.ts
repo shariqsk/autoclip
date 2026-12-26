@@ -104,6 +104,8 @@ export interface Clip {
   offset?: number
   /** The clip a moment was cut from. */
   momentOf?: string
+  /** Where it was downloaded from, for footage that came from a link. */
+  link?: string
   /** The share of the edit this clip gets, 0–100. Unset: split by how much footage there is. */
   share?: number
 }

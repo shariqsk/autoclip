@@ -1,14 +1,14 @@
 // 02 FOOTAGE: the bin, as an editor's list. Each row shows the clip, how long it is, where the action
 // is (the line) and which moments are on screen in the current take (the blocks).
 
-import { ArrowDown, ArrowUp, Ban, Crown, Link2, Plus, Scissors, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowDown, ArrowUp, Ban, Crown, Link2, Plus, Scissors, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useRef } from 'react'
 import { footageShares, STILL } from '../lib/edit/shares'
 import { sourceDuration } from '../lib/edit/speed'
 import { MOMENT_MIN_CLIP } from '../lib/video/moments'
 import type { Clip } from '../lib/types'
 import { desktop } from '../lib/desktop'
-import { addClips, moveClip, openLinkDialog, pinClip, removeClip, setShare } from '../state/actions'
+import { addClips, moveClip, openFinder, openLinkDialog, pinClip, removeClip, setShare } from '../state/actions'
 import { activeDraft, setState, useApp } from '../state/store'
 import { cx } from './format'
 import { Progress } from './ui'
@@ -169,22 +169,37 @@ export function ClipBin() {
         <div className="block-head flex-1">
           <span className="block-num">02</span>
           <h2 className="block-title">Footage</h2>
-          <span className="tag">
-            {clips.length}
-            {watching > 0 && ` · ${watching} in review`}
+          <span className="tag" title={watching ? `Watching ${watching} of ${clips.length}` : undefined}>
+            {watching ? `${clips.length - watching}/${clips.length}` : clips.length}
           </span>
         </div>
         {desktop && (
-          <button
-            className="btn btn-sm -mr-1"
-            onClick={() => openLinkDialog('', 'video')}
-            title="Footage from links: YouTube, TikTok, Instagram, X…"
-          >
-            <Link2 className="size-3" /> Link
-          </button>
+          <>
+            <button
+              className="btn btn-sm -mr-1 shrink-0"
+              onClick={() => openFinder('footage')}
+              title="Find scene packs and footage by name"
+              aria-label="Find footage by name"
+            >
+              <Search className="size-3" /> <span className="find-label">Find</span>
+            </button>
+            <button
+              className="btn btn-sm btn-sq -mr-1 shrink-0"
+              onClick={() => openLinkDialog('', 'video')}
+              title="Footage from links: YouTube, TikTok, Instagram, X…"
+              aria-label="Footage from links"
+            >
+              <Link2 className="size-3" />
+            </button>
+          </>
         )}
-        <button className="btn btn-sm" onClick={() => inputRef.current?.click()}>
-          <Plus className="size-3" /> Add
+        <button
+          className={cx('btn btn-sm shrink-0', desktop && 'btn-sq')}
+          onClick={() => inputRef.current?.click()}
+          title="Add videos or photos"
+          aria-label="Add videos or photos"
+        >
+          <Plus className="size-3" /> {!desktop && 'Add'}
         </button>
         <input
           ref={inputRef}

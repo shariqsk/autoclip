@@ -14,8 +14,8 @@ import { speak, toWhisperPcm, transcribe, type ModelStatus } from '../lib/ml/cli
 import type { CaptionLine, Clip, EditPlan, SongAnalysis } from '../lib/types'
 import { clearSaved } from './persist'
 import { PACE } from './settings'
-import { desktop } from '../lib/desktop'
-import { linkProblem, parseLink, toFile } from '../lib/links'
+import { desktop, type SearchResult } from '../lib/desktop'
+import { createSlots, desktopError, linkProblem, parseLink, toFile } from '../lib/links'
 import { sliceAnalysis } from '../lib/video/moments'
 import { clipContent, readNewClips } from './content'
 import { castPresence, clipFaceMoods, scanNewClips } from './people'
@@ -83,12 +83,13 @@ let clipCounter = 0
 const queue: string[] = []
 let running = 0
 
-export function addClips(files: File[]) {
+export function addClips(files: File[], link?: string) {
   const clips: Clip[] = files.map((file) => ({
     id: `clip${Date.now().toString(36)}${(clipCounter++).toString(36)}`,
     name: file.name.replace(/\.[^.]+$/, ''),
     kind: kindOf(file) === 'image' ? 'image' : 'video',
     file,
+    link,
     url: URL.createObjectURL(file),
     thumbs: [],
     analysis: null,
@@ -164,6 +165,7 @@ export function addMoments(sourceId: string, moments: { start: number; end: numb
     progress: 1,
     offset: base + m.start,
     momentOf: src.momentOf ?? src.id,
+    link: src.link,
   }))
   const parentFaces = getState().faces[sourceId]
   const faces = parentFaces
@@ -623,6 +625,9 @@ export function resetCaptions() {
 // ——— Links (desktop app) ———
 
 let linkCounter = 0
+// Footage downloads take turns, so picking a dozen clips doesn't start a dozen downloads at once. The
+// song never waits: nothing can be cut without it.
+const footageSlots = createSlots(3)
 
 function updateDownload(id: string, patch: Partial<Download>) {
   setState((s) => ({ downloads: s.downloads.map((d) => (d.id === id ? { ...d, ...patch } : d)) }))
@@ -653,16 +658,20 @@ export async function downloadLink(raw: string, mode: 'audio' | 'video'): Promis
     return null
   }
   const id = `dl${Date.now().toString(36)}${linkCounter++}`
-  setState((s) => ({ downloads: [...s.downloads, { id, site: link.site, mode, stage: 'Starting', fraction: null }] }))
+  setState((s) => ({
+    downloads: [...s.downloads, { id, site: link.site, mode, stage: mode === 'video' ? 'Waiting its turn' : 'Starting', fraction: null }],
+  }))
   const off = desktop.onImportProgress((p) => p.id === id && updateDownload(id, { stage: p.stage, fraction: p.fraction }))
+  const release = mode === 'video' ? await footageSlots.take() : null
   try {
+    // Stopped while it waited its turn.
+    if (!getState().downloads.some((d) => d.id === id)) return null
     const result = await desktop.importLink(id, link.url, mode)
     const file = await toFile(result, mode).finally(() => void desktop!.releaseImport(result.file.name).catch(() => {}))
     dropDownload(id)
     return { file, title: result.title, site: result.site }
   } catch (err) {
-    // Electron wraps errors from the main process; keep just the reason.
-    const message = (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    const message = desktopError(err)
     if (message === 'Cancelled') dropDownload(id)
     else {
       updateDownload(id, { error: message, stage: message, fraction: null })
@@ -670,6 +679,7 @@ export async function downloadLink(raw: string, mode: 'audio' | 'video'): Promis
     }
     return null
   } finally {
+    release?.()
     off()
   }
 }
@@ -678,8 +688,38 @@ export async function importFromLink(raw: string, mode: 'audio' | 'video') {
   const got = await downloadLink(raw, mode)
   if (!got) return
   if (mode === 'audio') void setSongFile(got.file)
-  else addClips([got.file])
+  else addClips([got.file], raw)
   toast(`${mode === 'audio' ? 'Song' : 'Footage'} in from ${got.site}: ${got.title}`, 'success')
+}
+
+/**
+ * Bring in what was picked in the finder. The first edit makes itself once the song and footage are
+ * in; a new song over takes that already exist gets a new take of its own.
+ */
+export async function importPicks(clips: SearchResult[], song: SearchResult | null) {
+  const hadTakes = getState().drafts.length > 0
+  const bringFootage = async () => {
+    const arrived = await Promise.all(
+      clips.map(async (clip) => {
+        const got = await downloadLink(clip.url, 'video')
+        if (got) addClips([got.file], clip.url)
+        return !!got
+      }),
+    )
+    const count = arrived.filter(Boolean).length
+    if (count) toast(`${count} of ${clips.length} clip${clips.length === 1 ? '' : 's'} in.`, 'success')
+  }
+  const bringSong = async () => {
+    const got = song && (await downloadLink(song.url, 'audio'))
+    if (!got) return
+    await setSongFile(got.file)
+    if (hadTakes && getState().song?.status === 'ready' && readyClips().length) makeEdit()
+  }
+  await Promise.all([bringFootage(), bringSong()])
+}
+
+export function openFinder(target: 'footage' | 'song' = 'footage') {
+  if (desktop) setState({ finder: { target } })
 }
 
 export function cancelDownload(id: string) {

@@ -95,6 +95,8 @@ export interface AppState {
   downloads: Download[]
   /** The import-from-link dialog, open with a starting link and target. */
   linkDialog: { url: string; mode: 'audio' | 'video' | null } | null
+  /** The find-by-name dialog, open on footage or songs. */
+  finder: { target: 'footage' | 'song' } | null
   toasts: Toast[]
 }
 
@@ -127,6 +129,7 @@ const initial: AppState = {
   demoLoading: null,
   downloads: [],
   linkDialog: null,
+  finder: null,
   toasts: [],
 }
 

@@ -21,6 +21,7 @@ interface SavedClip {
   pin?: 'hero' | 'skip'
   offset?: number
   momentOf?: string
+  link?: string
   share?: number
 }
 
@@ -90,6 +91,7 @@ async function snapshot(s: AppState): Promise<SavedProject | null> {
       pin: c.pin,
       offset: c.offset,
       momentOf: c.momentOf,
+      link: c.link,
       share: c.share,
     })),
   )
@@ -170,6 +172,7 @@ export async function restore(p: SavedProject) {
       pin: c.pin,
       offset: c.offset,
       momentOf: c.momentOf,
+      link: c.link,
       share: c.share,
     })),
     drafts: p.drafts.map((d) => ({ ...d, past: [], future: [] })),

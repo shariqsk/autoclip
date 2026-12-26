@@ -42,6 +42,28 @@ export function linkProblem(raw: string): string | null {
   return null
 }
 
+/** The reason a call to the desktop shell failed, without what Electron wraps around it. */
+export function desktopError(err: unknown): string {
+  return (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}
+
+/** Lets `limit` jobs run at once; the rest wait their turn, in order. `take` resolves with a release. */
+export function createSlots(limit: number) {
+  let free = limit
+  const waiting: (() => void)[] = []
+  return {
+    async take(): Promise<() => void> {
+      if (free > 0) free--
+      else await new Promise<void>((resolve) => waiting.push(resolve))
+      return () => {
+        const next = waiting.shift()
+        if (next) next()
+        else free++
+      }
+    },
+  }
+}
+
 const MIME: Record<string, string> = {
   m4a: 'audio/mp4',
   mp3: 'audio/mpeg',

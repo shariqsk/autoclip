@@ -3,15 +3,13 @@ import { scanNewClips } from '../../state/people'
 import { ASPECTS, LENGTHS } from '../../state/settings'
 import { getStyle } from '../../lib/edit/presets'
 import { activeDraft, setState, updateSettings, useApp } from '../../state/store'
-import { Seg, Slider, Toggle } from '../ui'
+import { Seg } from '../ui'
 
 export function FormatPanel() {
   const s = useApp((st) => st.settings)
   const styleId = useApp((st) => activeDraft(st)?.style ?? st.settings.style)
   const styleFit = getStyle(styleId).look.fit ?? 'fill'
   const fit = s.framing === 'style' ? styleFit : s.framing
-  const styleCollage = !!getStyle(styleId).collage
-  const collage = s.collage === 'style' ? styleCollage : s.collage
   return (
     <>
       <div className="segs">
@@ -61,65 +59,6 @@ export function FormatPanel() {
           ]}
         />
       </div>
-
-      <div className="space-y-1.5">
-        <div className="tag">Flow</div>
-        <Seg
-          value={s.flow}
-          onChange={(flow) => {
-            updateSettings({ flow })
-            recut()
-          }}
-          options={[
-            { value: 'story', label: 'Start to end', title: 'Move through your footage in order, clip by clip, from its start to its end' },
-            { value: 'peaks', label: 'Best on the hits', title: 'Put the strongest moments wherever the music hits hardest' },
-          ]}
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <div className="tag">Cuts</div>
-        <Seg
-          value={s.pace}
-          onChange={(pace) => {
-            updateSettings({ pace })
-            recut()
-          }}
-          options={[
-            { value: 'slow', label: 'Slower', title: 'Hold every shot about twice as long' },
-            { value: 'style', label: 'Style', title: "The style's own pace" },
-            { value: 'fast', label: 'Faster', title: 'Cut about twice as often, down to the shortest shot the style allows' },
-          ]}
-        />
-      </div>
-
-      <Toggle
-        label="Collage intro"
-        hint="The first shots arrive in picture-in-picture panels over each other"
-        checked={collage}
-        onChange={(on) => {
-          updateSettings({ collage: on === styleCollage ? 'style' : on })
-          recut()
-        }}
-      />
-
-      <Toggle
-        label="Cut on hits"
-        hint="Strums, stabs and fills get their own cuts, not just the beat"
-        checked={s.hitCuts}
-        onChange={(hitCuts) => {
-          updateSettings({ hitCuts })
-          recut()
-        }}
-      />
-
-      <Slider
-        label="Remix variety"
-        hint="How different each remix is from the last"
-        value={s.variety}
-        onChange={(variety) => updateSettings({ variety })}
-        format={(v) => (v < 0.3 ? 'Subtle' : v < 0.7 ? 'Balanced' : 'Wild')}
-      />
     </>
   )
 }

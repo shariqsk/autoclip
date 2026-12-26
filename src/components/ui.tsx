@@ -16,6 +16,20 @@ export function BlockHead({ n, title, aside, className }: { n?: string; title: s
   )
 }
 
+/** A titled part of a settings panel. */
+export function Section({ title, note, aside, children }: { title: string; note?: ReactNode; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rail-section" aria-label={title}>
+      <div className="rail-section-head">
+        <h3 className="rail-section-title">{title}</h3>
+        {aside && <div className="ml-auto">{aside}</div>}
+      </div>
+      {note && <p className="rail-section-note">{note}</p>}
+      {children}
+    </section>
+  )
+}
+
 export function Seg<T extends string | number>({
   value,
   options,

@@ -7,7 +7,8 @@ import { spreadWords } from '../../lib/captions/parse'
 import { removeShot, repick, splitShot, swapClip, updateShot } from '../../lib/edit/ops'
 import { TRANSITION_NAMES } from '../../lib/edit/presets'
 import { sourceDuration } from '../../lib/edit/speed'
-import type { Clip, EditPlan, Shot, SpeedRamp, TransitionType } from '../../lib/types'
+import { VFX, VFX_IDS } from '../../lib/fx/catalog'
+import type { Clip, EditPlan, Shot, SpeedRamp, TransitionType, VfxId } from '../../lib/types'
 import { useRenderProject } from '../../hooks/useRenderProject'
 import { editCaptions, editPlan } from '../../state/actions'
 import { playhead } from '../../state/playhead'
@@ -74,12 +75,64 @@ function InPoint({ shot, clip }: { shot: Shot; clip: Clip }) {
   )
 }
 
+/** What this shot really gets: the edit's effects, with any you set here over them. */
+function ShotEffects({ shot, set }: { shot: Shot; set: (patch: Partial<Shot>) => void }) {
+  const resolved = useRenderProject().plan?.shots.find((s) => s.id === shot.id) ?? shot
+  const { fx, vfx = {} } = resolved
+  const setFx = (patch: Partial<Shot['fx']>) => set({ fx: { ...fx, ...patch }, fxByHand: true })
+  const setVfx = (id: VfxId, level: number) => set({ vfx: { ...shot.vfx, [id]: level } })
+  const on = VFX_IDS.filter((id) => vfx[id])
+  const byHand = shot.fxByHand || Object.keys(shot.vfx ?? {}).length > 0
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-baseline justify-between">
+        <span className="tag">Effects on this shot</span>
+        {byHand && (
+          <button className="tag text-signal hover:underline" onClick={() => set({ fxByHand: false, vfx: undefined })}>
+            Back to the edit's
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {VFX_IDS.map((id) => (
+          <button
+            key={id}
+            className="opt"
+            data-on={!!vfx[id]}
+            aria-pressed={!!vfx[id]}
+            title={VFX[id].note}
+            onClick={() => setVfx(id, vfx[id] ? 0 : 0.8)}
+          >
+            {VFX[id].name}
+          </button>
+        ))}
+      </div>
+      {on.map((id) => (
+        <Slider key={id} label={VFX[id].name} value={vfx[id]!} min={0.05} onChange={(level) => setVfx(id, level)} />
+      ))}
+      <Slider
+        label="Beat punch"
+        value={fx.pulse}
+        max={0.2}
+        onChange={(pulse) => setFx({ pulse })}
+        format={(v) => `${Math.round(v * 500)}`}
+      />
+      <Slider label="Shake" value={fx.shake} max={1.2} onChange={(shake) => setFx({ shake })} />
+      <Slider label="RGB split" value={fx.rgb} max={1.2} onChange={(rgb) => setFx({ rgb })} />
+      <Slider label="Flash in" value={fx.flash} onChange={(flash) => setFx({ flash })} />
+      <Slider label="Black and white" value={fx.mono ?? 0} onChange={(mono) => setFx({ mono })} />
+      <Slider label="Strobe" value={fx.strobe ?? 0} onChange={(strobe) => setFx({ strobe })} />
+      <Slider label="Slow push" value={fx.push} max={0.15} onChange={(push) => setFx({ push })} format={(v) => `${Math.round(v * 100)}%`} />
+    </div>
+  )
+}
+
 function ShotInspector({ shot, index, plan }: { shot: Shot; index: number; plan: EditPlan }) {
   const allClips = useApp((s) => s.clips)
   const clips = useMemo(() => allClips.filter((c) => c.status === 'ready' && c.analysis), [allClips])
   const clip = clips.find((c) => c.id === shot.clipId)
   const set = (patch: Partial<Shot>) => editPlan((p) => updateShot(p, shot.id, patch))
-  const setFx = (patch: Partial<Shot['fx']>) => set({ fx: { ...shot.fx, ...patch } })
   const t = playhead.time
   const canSplit = t > shot.start + 0.12 && t < shot.end - 0.12
 
@@ -193,7 +246,9 @@ function ShotInspector({ shot, index, plan }: { shot: Shot; index: number; plan:
                 key={tt}
                 className="opt"
                 data-on={shot.transition.type === tt}
-                onClick={() => set({ transition: { type: tt, duration: tt === 'cut' ? 0 : shot.transition.duration || 0.25 } })}
+                onClick={() =>
+                  set({ transition: { type: tt, duration: tt === 'cut' ? 0 : shot.transition.duration || 0.25, byHand: true } })
+                }
               >
                 {TRANSITION_NAMES[tt]}
               </button>
@@ -208,35 +263,14 @@ function ShotInspector({ shot, index, plan }: { shot: Shot; index: number; plan:
                 0.1,
                 Math.min(1.5, (shot.end - shot.start) * 0.9, (plan.shots[index - 1].end - plan.shots[index - 1].start) * 0.9),
               )}
-              onChange={(duration) => set({ transition: { ...shot.transition, duration } })}
+              onChange={(duration) => set({ transition: { ...shot.transition, duration, byHand: true } })}
               format={(v) => `${v.toFixed(2)}s`}
             />
           )}
         </div>
       )}
 
-      <div className="space-y-2.5">
-        <div className="tag">Effects</div>
-        <Slider
-          label="Beat punch"
-          value={shot.fx.pulse}
-          max={0.2}
-          onChange={(pulse) => setFx({ pulse })}
-          format={(v) => `${Math.round(v * 500)}`}
-        />
-        <Slider label="Shake" value={shot.fx.shake} max={1.2} onChange={(shake) => setFx({ shake })} />
-        <Slider label="RGB split" value={shot.fx.rgb} max={1.2} onChange={(rgb) => setFx({ rgb })} />
-        <Slider label="Flash in" value={shot.fx.flash} onChange={(flash) => setFx({ flash })} />
-        <Slider label="Black and white" value={shot.fx.mono ?? 0} onChange={(mono) => setFx({ mono })} />
-        <Slider label="Strobe" value={shot.fx.strobe ?? 0} onChange={(strobe) => setFx({ strobe })} />
-        <Slider
-          label="Slow push"
-          value={shot.fx.push}
-          max={0.15}
-          onChange={(push) => setFx({ push })}
-          format={(v) => `${Math.round(v * 100)}%`}
-        />
-      </div>
+      <ShotEffects shot={shot} set={set} />
     </div>
   )
 }

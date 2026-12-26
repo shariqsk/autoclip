@@ -7,6 +7,7 @@ import { useLook } from '../../hooks/useTheme'
 import { styleFeatures } from '../../lib/edit/describe'
 import { getStyle, STYLE_GROUPS, type StylePreset } from '../../lib/edit/presets'
 import { makeEdit } from '../../state/actions'
+import { pickStyle } from '../../state/effects'
 import { setState, updateSettings, useApp } from '../../state/store'
 import { getSavedStyle, removeLearnedStyle, useAllStyles, useSavedStyles } from '../../state/styles'
 import { cx } from '../format'
@@ -33,7 +34,7 @@ function StyleGrid() {
   const hasSong = useApp((s) => !!s.song?.analysis)
   const pick = (id: StylePreset['id']) => {
     if (id === current) return
-    updateSettings({ style: id })
+    pickStyle(id)
     if (hasSong) makeEdit({ recut: true })
   }
   // Letters run on across the groups (A, B, C… on Deck's keys).
@@ -113,7 +114,7 @@ function StyleItems({
 
   if (layout === 'flyer')
     return (
-      <div className="flex flex-wrap justify-center gap-3 py-1">
+      <div className="flex flex-wrap justify-center gap-2.5 py-1">
         {styles.map((s, i) => (
           <button
             key={s.id}

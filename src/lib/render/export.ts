@@ -15,14 +15,16 @@ import {
   Mp4OutputFormat,
   Output,
   type InputVideoTrack,
-  type WrappedCanvas,
 } from 'mediabunny'
 import { drawBehind, drawCaptions, type CaptionOptions } from '../captions/render'
 import { frameAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
 import { Compositor, type LayerInput, type Look } from './compositor'
 import { focusAt, motionAt, pictureArea, stillZoom } from './framing'
+import { needsMatte, shotsNeedMatte } from '../fx/levels'
 import { loadMatte, matteFrame } from '../people/matte'
+import { ShotReader } from './shot-reader'
+import { openStill } from './still'
 
 export interface ExportClip {
   id: string
@@ -62,6 +64,24 @@ interface FrameNeed {
   b: { shot: string; idx: number } | null
 }
 
+/** How far ahead of the cut the next shot's decoder is opened, in seconds. */
+const READ_AHEAD = 0.5
+
+/** The value under `key`, opened the first time it's asked for and shared by everyone after. */
+function once<T>(cache: Map<string, Promise<T>>, key: string, open: () => Promise<T>): Promise<T> {
+  let value = cache.get(key)
+  if (!value) {
+    value = open()
+    cache.set(key, value)
+  }
+  return value
+}
+
+/** Clean up whatever did open. */
+async function settle<T>(cache: Map<string, Promise<T>>, close: (value: T) => unknown) {
+  for (const value of cache.values()) await value.then(close).catch(() => {})
+}
+
 export async function exportEdit(opts: ExportOptions): Promise<Blob> {
   const { plan, width, height, fps, signal } = opts
   const progress = opts.onProgress ?? (() => {})
@@ -89,69 +109,64 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
     }
     return { a: want(s.a), b: want(s.b) }
   })
+  const firstUse = new Map<string, number>()
   const lastUse = new Map<string, number>()
   needs.forEach((n, f) => {
-    if (n.a) lastUse.set(n.a.shot, f)
-    if (n.b) lastUse.set(n.b.shot, f)
-  })
-
-  // Decoders: one input per clip file, one sink + generator per shot (opened on first use).
-  const inputs = new Map<string, { input: Input; track: InputVideoTrack }>()
-  const stills = new Map<string, ImageBitmap>()
-  const gens = new Map<string, AsyncGenerator<WrappedCanvas | null, void, unknown>>()
-  const shotById = new Map(plan.shots.map((s) => [s.id, s]))
-  const canvasCache = new Map<string, { idx: number; canvas: WrappedCanvas['canvas'] | null }>()
-
-  const getTrack = async (clipId: string) => {
-    let entry = inputs.get(clipId)
-    if (!entry) {
-      const clip = clipById.get(clipId)!
-      const input = new Input({ source: new BlobSource(clip.file), formats: ALL_FORMATS })
-      const track = await input.getPrimaryVideoTrack()
-      if (!track) throw new Error(`${clip.file.name} has no video track`)
-      entry = { input, track }
-      inputs.set(clipId, entry)
+    for (const use of [n.a, n.b]) {
+      if (!use) continue
+      if (!firstUse.has(use.shot)) firstUse.set(use.shot, f)
+      lastUse.set(use.shot, f)
     }
-    return entry
+  })
+  const opening = [...firstUse].sort((x, y) => x[1] - y[1])
+
+  // Decoders: one input per clip file, one reader per shot, opened shortly before it is needed.
+  const inputs = new Map<string, Promise<{ input: Input; track: InputVideoTrack }>>()
+  const stills = new Map<string, Promise<OffscreenCanvas>>()
+  const readers = new Map<string, Promise<ShotReader>>()
+  const shotById = new Map(plan.shots.map((s) => [s.id, s]))
+
+  const openTrack = async (clipId: string) => {
+    const clip = clipById.get(clipId)!
+    const input = new Input({ source: new BlobSource(clip.file), formats: ALL_FORMATS })
+    const track = await input.getPrimaryVideoTrack()
+    if (!track) throw new Error(`${clip.file.name} has no video track`)
+    return { input, track }
+  }
+
+  const openReader = async (shotId: string) => {
+    const clip = clipById.get(shotById.get(shotId)!.clipId)!
+    const { track } = await once(inputs, clip.id, () => openTrack(clip.id))
+    const a = clip.analysis
+    // Decode just big enough to cover the output with headroom for zoom punches.
+    const scale = Math.min(1, Math.max(width / a.width, height / a.height) * 1.3)
+    const sink = new CanvasSink(track, {
+      width: Math.max(2, Math.round((a.width * scale) / 2) * 2),
+      height: Math.max(2, Math.round((a.height * scale) / 2) * 2),
+      fit: 'fill',
+      // One on screen, one being drawn, one spare.
+      poolSize: 3,
+    })
+    return new ShotReader(sink.canvasesAtTimestamps(perShot.get(shotId)!))
+  }
+
+  const still = (clip: ExportClip) => once(stills, clip.id, () => openStill(clip.file))
+  const reader = (shotId: string) => once(readers, shotId, () => openReader(shotId))
+
+  /** Start decoding every shot that comes up in the next moment, so a cut never waits for a seek. */
+  const readAhead = (f: number) => {
+    while (opening.length && opening[0][1] <= f + READ_AHEAD * fps) {
+      const [shotId] = opening.shift()!
+      const clip = clipById.get(shotById.get(shotId)!.clipId)!
+      // A failure here comes up again, with somewhere to go, when the frame is asked for.
+      const ready = clip.kind === 'image' ? still(clip) : reader(shotId).then((r) => r.prefetch())
+      ready.catch(() => {})
+    }
   }
 
   const frameFor = async (need: { shot: string; idx: number }): Promise<LayerInput['source'] | null> => {
-    const shot = shotById.get(need.shot)!
-    const clip = clipById.get(shot.clipId)!
-    if (clip.kind === 'image') {
-      let bmp = stills.get(clip.id)
-      if (!bmp) {
-        bmp = await createImageBitmap(clip.file)
-        stills.set(clip.id, bmp)
-      }
-      return bmp
-    }
-    const cached = canvasCache.get(need.shot)
-    if (cached && cached.idx === need.idx) return cached.canvas
-    let gen = gens.get(need.shot)
-    if (!gen) {
-      const { track } = await getTrack(clip.id)
-      const a = clip.analysis
-      // Decode just big enough to cover the output with headroom for zoom punches.
-      const scale = Math.min(1, Math.max(width / a.width, height / a.height) * 1.3)
-      const sink = new CanvasSink(track, {
-        width: Math.max(2, Math.round((a.width * scale) / 2) * 2),
-        height: Math.max(2, Math.round((a.height * scale) / 2) * 2),
-        fit: 'fill',
-        poolSize: 3,
-      })
-      gen = sink.canvasesAtTimestamps(perShot.get(need.shot)!)
-      gens.set(need.shot, gen)
-    }
-    // Advance this shot's decoder to the frame index we need.
-    let entry = canvasCache.get(need.shot) ?? { idx: -1, canvas: null }
-    while (entry.idx < need.idx) {
-      const r = await gen.next()
-      entry = { idx: entry.idx + 1, canvas: r.done ? entry.canvas : (r.value?.canvas ?? entry.canvas) }
-      if (r.done) break
-    }
-    canvasCache.set(need.shot, entry)
-    return entry.canvas
+    const clip = clipById.get(shotById.get(need.shot)!.clipId)!
+    return clip.kind === 'image' ? still(clip) : (await reader(need.shot)).at(need.idx)
   }
 
   const canvas = new OffscreenCanvas(width, height)
@@ -162,10 +177,10 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
   const behindCanvas = new OffscreenCanvas(width, height)
   const behindCtx = behindCanvas.getContext('2d')!
   let behindShown = false
-  // Text behind people: cut the people out of every frame the title is up. If the segmenter can't
-  // load, the title is still drawn, just over them.
+  // Effects and text that work around the person need them cut out of the frame. If the segmenter can't
+  // load, those effects sit out and the title is drawn over people instead of behind them.
   const behind = !!opts.captions?.titleBehind && plan.captions.some((l) => l.title)
-  if (behind) await loadMatte().catch(() => {})
+  if (behind || shotsNeedMatte(plan.shots)) await loadMatte().catch(() => {})
 
   const format = new Mp4OutputFormat({ fastStart: 'in-memory' })
   const codec = await getFirstEncodableVideoCodec(format.getSupportedVideoCodecs(), { width, height })
@@ -206,14 +221,15 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
           key: layer.shot.id,
         }
       }
-      const a = await toInput(state.a, need.a)
-      const b = await toInput(state.b, need.b)
+      readAhead(f)
+      const [a, b] = await Promise.all([toInput(state.a, need.a), toInput(state.b, need.b)])
 
       if (opts.captions && plan.captions.length) {
         const shown = drawCaptions(captionCtx, plan.captions, t, opts.captions, width, height)
         if (shown || captionShown) compositor.setCaption(shown ? captionCanvas : null)
         captionShown = shown
       }
+      let cutOut = needsMatte(state.fx.vfx)
       if (behind) {
         const shown = drawBehind(
           behindCtx,
@@ -226,17 +242,17 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
         )
         if (shown || behindShown) compositor.setBehind(shown ? behindCanvas : null)
         behindShown = shown
-        compositor.setMatte(shown && a && !state.transition ? matteFrame(a.source) : null)
+        cutOut ||= shown
       }
+      compositor.setMatte(cutOut && a && !state.transition ? matteFrame(a.source) : null)
       compositor.render({ a, b, transition: state.transition, fx: state.fx, look: opts.look, time: t })
       await videoSource.add(t, 1 / fps)
 
       // Free decoders for shots that are finished.
       for (const n of [need.a, need.b]) {
         if (n && lastUse.get(n.shot) === f) {
-          await gens.get(n.shot)?.return()
-          gens.delete(n.shot)
-          canvasCache.delete(n.shot)
+          await (await readers.get(n.shot))?.close()
+          readers.delete(n.shot)
         }
       }
       if (f % 5 === 0) progress(0.02 + 0.95 * (f / frameCount), 'Rendering frames')
@@ -251,9 +267,8 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
     await output.cancel().catch(() => {})
     throw err
   } finally {
-    for (const g of gens.values()) await g.return().catch(() => {})
-    for (const { input } of inputs.values()) input.dispose()
-    for (const b of stills.values()) b.close()
+    await settle(readers, (r) => r.close())
+    await settle(inputs, ({ input }) => input.dispose())
     compositor.dispose()
   }
 }

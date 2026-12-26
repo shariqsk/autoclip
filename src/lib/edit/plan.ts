@@ -32,11 +32,20 @@ export interface PlanOptions {
   mix?: ContentMix
   /** Open on a collage of picture-in-picture panels. Defaults to the style's choice. */
   collage?: boolean
+  /** Where shots may play slower than life: nowhere, on the drop, or wherever the style likes. */
+  slowMotion?: SlowMotion
 }
+
+export type SlowMotion = 'off' | 'drop' | 'style'
 
 const FX_SCALE: Record<Slot['role'], number> = { tease: 1, intro: 0.35, build: 0.8, hero: 1, flurry: 1, ride: 0.6, outro: 0.3 }
 
-function speedFor(slot: Slot, style: StylePreset, beatPeriod: number): SpeedRamp {
+const NORMAL: SpeedRamp = { kind: 'constant', speed: 1 }
+
+/** One slow moment means something; a slow edit is just slow. By default only the drop gets one. */
+function speedFor(slot: Slot, style: StylePreset, beatPeriod: number, slowMotion: SlowMotion): SpeedRamp {
+  if (slowMotion === 'off') return NORMAL
+  if (slowMotion === 'drop') return slot.role === 'hero' ? style.hero.speed : NORMAL
   const own = moodSpeed(slot)
   if (own) return own
   const beats = (slot.end - slot.start) / beatPeriod
@@ -48,7 +57,7 @@ function speedFor(slot: Slot, style: StylePreset, beatPeriod: number): SpeedRamp
     case 'outro':
       return { kind: 'constant', speed: style.outro.speed }
     case 'flurry':
-      if (style.velocity && beats >= 1.9) return { kind: 'velocity', fast: 1.6, slow: 0.35 }
+      if (style.velocity && beats >= 1.9) return { kind: 'velocity', fast: 1.6, slow: 0.55 }
       return { kind: 'constant', speed: 1 }
     default:
       return { kind: 'constant', speed: 1 }
@@ -110,7 +119,7 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
   const story = opts.story === 'auto' ? pickStory(song, window, clips) : (opts.story ?? 'classic')
   const slots = tellStory(buildSlots(song, window, style, rng, { hitCuts: opts.hitCuts, pace: opts.pace }), story)
   const dropAt = slots.find((s) => s.role === 'hero')?.start ?? 0
-  const speeds = slots.map((s) => speedFor(s, style, beatPeriod))
+  const speeds = slots.map((s) => speedFor(s, style, beatPeriod, opts.slowMotion ?? 'drop'))
 
   // Locked shots keep their footage if their slot still exists.
   const fixed = new Map<number, Assignment>()

@@ -15,7 +15,7 @@ import { MOODS, moodSeries, type FaceMoods } from './mood'
 import type { Rng } from './rng'
 import { footageShares, STILL } from './shares'
 import type { Slot, SlotRole } from './slots'
-import { sourceDuration, sourceOffset } from './speed'
+import { slows, sourceDuration, sourceOffset, watchable } from './speed'
 
 export interface AssignableClip {
   id: string
@@ -207,6 +207,17 @@ interface Candidate {
   speed: SpeedRamp
 }
 
+/** A stretch with too little movement to be worth seeing slowly, that plays just as well at full speed. */
+function dull(c: Indexed, from: number, length: number): boolean {
+  const { times, motion, cuts, duration } = c.clip.analysis
+  const to = from + length
+  if (c.clip.kind === 'image' || to > duration - 0.05 || cuts.some((cut) => cut > from + 0.02 && cut < to)) return false
+  const here = motion.filter((_, i) => times[i] >= from && times[i] <= to)
+  // Playing more of it mustn't stop just short of the action.
+  const teases = peakIn(c, to, Math.min(to + PAYOFF, duration)) > peakIn(c, from, to) + 0.05
+  return here.length > 0 && Math.max(...here) <= 0.3 && !teases
+}
+
 export function assignFootage(
   slots: Slot[],
   speeds: SpeedRamp[],
@@ -247,7 +258,7 @@ export function assignFootage(
   const fixed = opts.fixed ?? new Map<number, Assignment>()
   // With less footage than music, everything plays a little slower before anything plays twice.
   const have = pool.reduce((a, c) => a + (c.clip.kind === 'image' ? STILL : c.clip.analysis.duration), 0)
-  const slow = Math.max(0.6, Math.min(1, have / (need * 1.1)))
+  const slow = Math.max(0.85, Math.min(1, have / (need * 1.1)))
   const paced = speeds.map((sp, i) => (slow < 1 && sp.kind === 'constant' && !fixed.has(i) ? { ...sp, speed: sp.speed * slow } : sp))
 
   // What's already on screen, by source file and in its time, with the slot each range fills.
@@ -315,7 +326,7 @@ export function assignFootage(
     for (const c of pool) {
       const a = c.clip.analysis
       const image = c.clip.kind === 'image'
-      let speed = paced[si]
+      let speed = image || fixed.has(si) ? paced[si] : watchable(paced[si], a.fps)
       let srcDur = sourceDuration(speed, dur)
       let base = -(image ? 0.18 : story ? 0 : 0.06) * c.uses
       if (c.clip.pin === 'hero') base += slot.role === 'hero' ? 0.6 : 0.08
@@ -335,8 +346,8 @@ export function assignFootage(
       // Too short for this slot at this speed: slow it down to fit, if that's still watchable.
       if (srcDur > a.duration - 0.05) {
         const factor = (a.duration - 0.05) / srcDur
-        if (factor < 0.45) continue
-        speed = { kind: 'constant', speed: Math.max(0.4, (speed.kind === 'constant' ? speed.speed : 1) * factor) }
+        if (factor < 0.7) continue
+        speed = { kind: 'constant', speed: Math.max(0.7, (speed.kind === 'constant' ? speed.speed : 1) * factor) }
         srcDur = sourceDuration(speed, dur)
       }
 
@@ -416,6 +427,8 @@ export function assignFootage(
       const sp = Math.max(0.25, Math.min(1, (longest.clip.analysis.duration - 0.05) / dur))
       best = { clip: longest, score: 0, srcStart: 0, speed: { kind: 'constant', speed: sp } }
     }
+    // Nothing much moving: slowing it down would only make it drag.
+    if (!fixed.has(si) && slows(best.speed) && dull(best.clip, best.srcStart, dur)) best.speed = { kind: 'constant', speed: 1 }
     take(si, best.clip, { clipId: best.clip.clip.id, srcStart: best.srcStart, speed: best.speed })
     if (walk) {
       const end = best.srcStart + sourceDuration(best.speed, dur)
@@ -459,6 +472,9 @@ export function inStoryOrder(
       // Stay inside one scene: if a cut falls inside, slide to whichever side of it fits.
       const cut = a.cuts.find((x) => x > s + 0.04 && x < s + need - 0.04)
       if (cut !== undefined) s = cut - s < need / 2 && cut + 0.02 + need <= a.duration - 0.04 ? cut + 0.02 : cut - 0.02 - need
+      // A moment picked for a longer shot can end up cut off just before the action: slide on to it.
+      const landing = s + slideToPayoff(a, s, need)
+      if (landing + need <= a.duration - 0.04 && !crosses(landing, need)) s = landing
       if (s < 0 || crosses(s, need)) ok = false
       else {
         moved.push([i, { ...out[i]!, srcStart: Math.round(s * 1000) / 1000 }])
@@ -472,6 +488,19 @@ export function inStoryOrder(
     if (replaysOf(trial, slots, clip.id) <= replaysOf(out, slots, clip.id)) for (const [i, x] of moved) out[i] = x
   }
   return out
+}
+
+/** How far to move a shot that would stop just short of a peak, so the peak lands inside it. */
+function slideToPayoff({ times, interest }: ClipAnalysis, from: number, length: number): number {
+  const to = from + length
+  let inside = 0
+  let ahead = -1
+  for (let i = 0; i < times.length && times[i] <= to + PAYOFF; i++) {
+    if (times[i] < from) continue
+    if (times[i] <= to) inside = Math.max(inside, interest[i])
+    else if (ahead < 0 || interest[i] > interest[ahead]) ahead = i
+  }
+  return ahead >= 0 && interest[ahead] > inside + 0.1 ? times[ahead] - to + length * 0.4 : 0
 }
 
 /** Pairs of shots from one clip, a few slots apart, that show some of the same seconds. */

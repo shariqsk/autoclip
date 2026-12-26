@@ -25,6 +25,28 @@ export function speedAt(ramp: SpeedRamp, x: number): number {
   }
 }
 
+/** Slow motion needs frames to show: below about this many new ones a second it's a slideshow. */
+const SMOOTH = 20
+
+/** A ramp slowed no further than this footage can take. */
+export function watchable(ramp: SpeedRamp, fps: number): SpeedRamp {
+  const slowest = Math.min(0.75, Math.max(0.4, SMOOTH / Math.max(1, fps || 30)))
+  switch (ramp.kind) {
+    case 'constant':
+      return ramp.speed < slowest ? { ...ramp, speed: slowest } : ramp
+    case 'velocity':
+      return ramp.slow < slowest ? { ...ramp, slow: slowest } : ramp
+    case 'ease-in':
+      return ramp.from < slowest ? { ...ramp, from: slowest } : ramp
+    case 'freeze':
+      return ramp.from < slowest ? { ...ramp, from: slowest } : ramp
+  }
+}
+
+/** Whether any of it plays slower than life. */
+export const slows = (ramp: SpeedRamp): boolean =>
+  ramp.kind === 'constant' ? ramp.speed < 0.95 : ramp.kind === 'velocity' ? ramp.slow < 0.95 : ramp.from < 0.95
+
 const STEPS = 48
 
 /** Seconds of source consumed after `u` seconds of a shot that lasts `duration` seconds. */

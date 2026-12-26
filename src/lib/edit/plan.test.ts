@@ -5,7 +5,7 @@ import type { ClipAnalysis, EditPlan, Shot } from '../types'
 import type { AssignableClip } from './assign'
 import { makePlan } from './plan'
 import { STYLES } from './presets'
-import { sourceDuration, sourceOffset } from './speed'
+import { slows, sourceDuration, sourceOffset } from './speed'
 import { frameAt } from './timeline'
 import { chooseWindow } from './window'
 
@@ -130,6 +130,16 @@ describe('makePlan', () => {
     const sig = (p: typeof a) => p.shots.map((s) => `${s.clipId}@${s.srcStart.toFixed(2)}:${s.transition.type}`).join()
     expect(sig(a)).toBe(sig(b))
     expect(sig(a)).not.toBe(sig(c))
+  })
+
+  it('slows down only where you want it to', () => {
+    const slow = (slowMotion?: 'off' | 'drop' | 'style') =>
+      makePlan(song, clips, { style: 'cinematic', length: 30, flow: 'peaks', variety: 1, seed: 1, slowMotion }).shots.filter((s) =>
+        slows(s.speed),
+      )
+    expect(slow('off')).toEqual([])
+    expect(slow().every((s) => s.phase === 'hero')).toBe(true)
+    expect(slow('style').length).toBeGreaterThan(slow().length)
   })
 
   it('keeps locked shots through a remix', () => {

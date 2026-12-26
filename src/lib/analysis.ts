@@ -1,5 +1,4 @@
-// Client side of the analysis workers: a small pool for clips (two at a time keeps hardware decoders
-// busy without starving the UI) and one worker for songs.
+// Client side of the analysis workers: a small pool for clips and one worker for songs.
 
 import type { ClipWorkerRequest, ClipWorkerResponse } from '../workers/clip.worker'
 import type { SongWorkerRequest, SongWorkerResponse } from '../workers/song.worker'
@@ -8,7 +7,8 @@ import type { SongAnalysis } from './types'
 
 let nextId = 1
 
-const CLIP_WORKERS = 2
+/** How many clips to read at once: more on machines with the cores for it, leaving some for the app. */
+export const CLIP_WORKERS = Math.min(4, Math.max(2, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 4) * 0.6)))
 const clipWorkers: Worker[] = []
 let rr = 0
 

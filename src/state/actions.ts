@@ -1,7 +1,7 @@
 // Everything the UI can ask for: bringing in media, making and remixing edits, drafts, hand edits
 // with undo, captions and voiceover.
 
-import { analyzeClipFile, analyzeSongPcm } from '../lib/analysis'
+import { analyzeClipFile, analyzeSongPcm, CLIP_WORKERS } from '../lib/analysis'
 import { audioContext, bufferFromSamples, decodeAudioFile, toAnalysisPcm } from '../lib/audio/decode'
 import { encodeWav } from '../lib/audio/wav'
 import { beatWords, groupWords, parseCaptionFile, titleCard, toEditTime } from '../lib/captions/parse'
@@ -77,10 +77,9 @@ export async function setSongFile(file: File, preDecoded?: AudioBuffer) {
 }
 
 let clipCounter = 0
-// Analysis runs a couple of clips at a time; the queue keeps the order the files were added in.
+// Analysis runs a few clips at a time; the queue keeps the order the files were added in.
 const queue: string[] = []
 let running = 0
-const MAX_PARALLEL = 2
 
 export function addClips(files: File[]) {
   const clips: Clip[] = files.map((file) => ({
@@ -100,7 +99,7 @@ export function addClips(files: File[]) {
 }
 
 function pump() {
-  while (running < MAX_PARALLEL && queue.length) {
+  while (running < CLIP_WORKERS && queue.length) {
     const id = queue.shift()!
     const clip = getState().clips.find((c) => c.id === id)
     if (!clip) continue

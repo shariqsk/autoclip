@@ -114,6 +114,9 @@ export async function analyzeVideo(file: Blob, onProgress: (fraction: number) =>
     for (let t = 0; t < duration - 0.02; t += dt) times.push(Math.round(t * 1000) / 1000)
     if (!times.length) times.push(0)
 
+    // Sound is read alongside the picture.
+    const listening = loudnessSeries(input, times, dt).catch(() => times.map(() => 0))
+
     const sampleH = Math.max(2, Math.round((height / width) * SAMPLE_WIDTH))
     const sink = new CanvasSink(track, { width: SAMPLE_WIDTH, height: sampleH, fit: 'fill', poolSize: 2 })
     const raw = {
@@ -161,7 +164,7 @@ export async function analyzeVideo(file: Blob, onProgress: (fraction: number) =>
     for (const k of cutIdx) raw.motion[k] = raw.motion[k - 1] ?? 0
 
     onProgress(0.85)
-    const loudness = await loudnessSeries(input, times, dt).catch(() => times.map(() => 0))
+    const loudness = await listening
     const scored = interestScore({ motion: raw.motion, sharpness: raw.sharpness, brightness: raw.brightness, loudness })
 
     // Smart-crop focus: follow the action, but slowly, like a camera operator would, and start

@@ -1,14 +1,14 @@
-// Live preview: plays the edit in real time. Frames come from <video> elements (two per clip, so the
-// next shot can be cued while the current one plays), the clock is the audio output, and the
-// compositor and captions are the same ones the exporter uses.
+// Live preview: plays the edit in real time. Frames come from <video> elements (see decks.ts), the clock
+// is the audio output, and the compositor and captions are the same ones the exporter uses.
 
 import { drawBehind, drawCaptions, type CaptionOptions } from '../captions/render'
 import { loadMatte, matteFrame } from '../people/matte'
 import { speedAt } from '../edit/speed'
 import { needsMatte, shotsNeedMatte } from '../fx/levels'
-import { frameAt, shotIndexAt, type Layer } from '../edit/timeline'
+import { frameAt, layerAt, shotIndexAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
 import { Compositor, type LayerInput, type Look } from './compositor'
+import { Decks, SLOWEST, type Cue } from './decks'
 import { focusAt, motionAt, pictureArea, stillZoom } from './framing'
 
 export interface PreviewClip {
@@ -28,7 +28,19 @@ export interface PreviewProject {
   audio: AudioBuffer | null
 }
 
-const SYNC_TOLERANCE = 0.12
+/** How many shots ahead are cued while playing. */
+const SHOTS_AHEAD = 3
+/** Drawing more often than about 60 times a second only heats up machines with faster screens. */
+const MIN_FRAME_MS = 12.5
+
+function openPlayer(): HTMLVideoElement {
+  const v = document.createElement('video')
+  v.muted = true
+  v.playsInline = true
+  v.preload = 'auto'
+  v.crossOrigin = 'anonymous'
+  return v
+}
 
 export class PreviewEngine {
   private compositor: Compositor
@@ -41,7 +53,7 @@ export class PreviewEngine {
   private project: PreviewProject | null = null
   private warm = false
   private clips = new Map<string, PreviewClip>()
-  private videos = new Map<string, HTMLVideoElement>()
+  private decks = new Decks(openPlayer, () => (this.dirty = true))
   private images = new Map<string, HTMLImageElement>()
   private durations: Record<string, number> = {}
   private ctx: AudioContext
@@ -51,6 +63,9 @@ export class PreviewEngine {
   private offset = 0
   private raf = 0
   private dirty = true
+  private drawnAt = 0
+  /** Where to go back to once the poster frame being taken has rendered. */
+  private returnTo: number | null = null
   private captures: ((dataUrl: string) => void)[] = []
   playing = false
   loop = true
@@ -103,14 +118,7 @@ export class PreviewEngine {
     this.project = project
     this.clips = new Map(project.clips.map((c) => [c.id, c]))
     this.durations = Object.fromEntries(project.clips.map((c) => [c.id, c.kind === 'image' ? Infinity : c.analysis.duration]))
-    for (const [key, v] of this.videos) {
-      const clipId = key.split('#')[0]
-      if (!this.clips.has(clipId)) {
-        v.removeAttribute('src')
-        v.load()
-        this.videos.delete(key)
-      }
-    }
+    this.decks.keepOnly((id, url) => this.clips.get(id)?.url === url)
     if (this.offset > this.duration) this.offset = 0
     // Effects and text that work around the person need the segmenter: start loading it now, so it's
     // ready when they come up.
@@ -120,23 +128,6 @@ export class PreviewEngine {
         .catch(() => {})
     if (audioChanged && this.playing) this.startAudio(this.currentTime)
     this.dirty = true
-  }
-
-  private video(clipId: string, slot: number): HTMLVideoElement {
-    const key = `${clipId}#${slot}`
-    let v = this.videos.get(key)
-    if (!v) {
-      v = document.createElement('video')
-      v.muted = true
-      v.playsInline = true
-      v.preload = 'auto'
-      v.crossOrigin = 'anonymous'
-      v.src = this.clips.get(clipId)!.url
-      v.addEventListener('seeked', () => (this.dirty = true))
-      v.addEventListener('loadeddata', () => (this.dirty = true))
-      this.videos.set(key, v)
-    }
-    return v
   }
 
   private image(clipId: string): HTMLImageElement {
@@ -166,6 +157,8 @@ export class PreviewEngine {
   async play() {
     if (!this.project || this.playing) return
     if (this.ctx.state === 'suspended') await this.ctx.resume()
+    if (this.returnTo !== null) this.offset = this.returnTo
+    this.returnTo = null
     if (this.offset >= this.duration - 0.05) this.offset = 0
     this.startedAt = this.ctx.currentTime
     this.startAudio(this.offset)
@@ -178,7 +171,7 @@ export class PreviewEngine {
     this.playing = false
     this.source?.stop()
     this.source = null
-    for (const v of this.videos.values()) v.pause()
+    this.decks.pause()
     this.dirty = true
   }
 
@@ -189,6 +182,7 @@ export class PreviewEngine {
 
   seek(t: number) {
     const clamped = Math.max(0, Math.min(this.duration, t))
+    this.returnTo = null
     this.offset = clamped
     if (this.playing) {
       this.startedAt = this.ctx.currentTime
@@ -198,7 +192,7 @@ export class PreviewEngine {
     this.onTime(clamped)
   }
 
-  private layerInput(layer: Layer | null, shotIndex: number): LayerInput | null | 'pending' {
+  private layerInput(layer: Layer | null): LayerInput | null | 'pending' {
     if (!layer) return null
     const clip = this.clips.get(layer.shot.clipId)
     if (!clip) return null
@@ -215,20 +209,14 @@ export class PreviewEngine {
         key: layer.shot.id,
       }
     }
-    const v = this.video(clip.id, shotIndex % 2)
-    const want = layer.srcTime + (clip.offset ?? 0)
-    const shot = layer.shot
-    const rate = speedAt(shot.speed, layer.progress)
-    if (this.playing && rate > 0.07) {
-      v.playbackRate = Math.min(16, Math.max(0.0625, rate))
-      if (Math.abs(v.currentTime - want) > SYNC_TOLERANCE && !v.seeking) v.currentTime = want
-      if (v.paused) void v.play().catch(() => {})
-    } else {
-      // Paused, or a freeze-frame: hold the exact frame.
-      if (!v.paused) v.pause()
-      if (Math.abs(v.currentTime - want) > 0.02 && !v.seeking) v.currentTime = want
-    }
-    if (v.readyState < 2) return 'pending'
+    const cue = this.cue(clip, layer)
+    const rate = speedAt(layer.shot.speed, layer.progress)
+    if (!this.playing) this.decks.hold(cue)
+    else if (rate > SLOWEST) this.decks.roll(cue, rate)
+    // A freeze-frame: near enough will do, so it isn't spent looking for the exact frame.
+    else this.decks.hold(cue, 0.15)
+    const v = this.decks.picture(cue)
+    if (!v) return 'pending'
     const focus = focusAt(clip.analysis, layer.srcTime)
     return {
       source: v,
@@ -238,27 +226,49 @@ export class PreviewEngine {
       focusY: focus.y,
       zoom: 1,
       motion: motionAt(clip.analysis, layer.srcTime),
-      key: shot.id,
+      key: layer.shot.id,
     }
   }
 
-  /** Cue the next shot's video so it's already at the right frame when the cut comes. */
-  private preload(t: number) {
-    const plan = this.project!.plan
-    const i = shotIndexAt(plan.shots, t)
-    const next = plan.shots[i + 1]
-    if (!next || next.start - t > 1.5) return
-    const clip = this.clips.get(next.clipId)
-    if (!clip || clip.kind !== 'video') return
-    const v = this.video(clip.id, (i + 1) % 2)
-    const want = next.srcStart + (clip.offset ?? 0) - next.transition.duration / 2
-    if (!v.seeking && Math.abs(v.currentTime - want) > 0.05 && v.paused) v.currentTime = Math.max(0, want)
+  private cue(clip: PreviewClip, layer: Layer): Cue {
+    return { shotId: layer.shot.id, clipId: clip.id, url: clip.url, at: layer.srcTime + (clip.offset ?? 0) }
   }
 
-  private tick = () => {
+  /** Put the shots on screen and, while playing, the ones coming up on the video players. */
+  private cueShots(t: number, onScreen: (Layer | null)[]) {
+    const { shots } = this.project!.plan
+    const cues = new Map<string, Cue>()
+    const add = (layer: Layer) => {
+      const clip = this.clips.get(layer.shot.clipId)
+      if (clip?.kind !== 'video' || cues.has(layer.shot.id)) return null
+      const cue = this.cue(clip, layer)
+      cues.set(layer.shot.id, cue)
+      return cue
+    }
+    for (const layer of onScreen) if (layer) add(layer)
+    const coming: Cue[] = []
+    if (this.playing) {
+      const now = shotIndexAt(shots, t)
+      for (let k = 1; k <= SHOTS_AHEAD; k++) {
+        const i = now + k
+        if (i >= shots.length && !this.loop) break
+        const shot = shots[i % shots.length]
+        // Its first frame on screen: a transition starts before the cut.
+        const early = i % shots.length ? shot.transition.duration / 2 : 0
+        const cue = add(layerAt(shot, shot.start - early, this.durations[shot.clipId]))
+        if (cue) coming.push(cue)
+      }
+    }
+    this.decks.assign([...cues.values()])
+    for (const cue of coming) this.decks.hold(cue, 0.05)
+  }
+
+  private tick = (now = performance.now()) => {
     this.raf = requestAnimationFrame(this.tick)
     const project = this.project
     if (!project || (!this.playing && !this.dirty)) return
+    if (this.playing && now - this.drawnAt < MIN_FRAME_MS) return
+    this.drawnAt = now
     let t = this.currentTime
     if (this.playing && t >= this.duration - 0.001) {
       if (this.loop) {
@@ -275,17 +285,14 @@ export class PreviewEngine {
 
     const plan = project.plan
     const state = frameAt(plan, t, this.durations)
-    const ia = Math.max(
-      0,
-      plan.shots.findIndex((s) => s.id === state.a?.shot.id),
-    )
-    const ib = state.b ? plan.shots.findIndex((s) => s.id === state.b!.shot.id) : -1
-    const a = this.layerInput(state.a, ia)
-    const b = state.b ? this.layerInput(state.b, ib) : null
-    if (this.playing) this.preload(t)
-    // Pause videos that aren't on screen so they don't drift or burn battery.
-    const onScreen = new Set([state.a && `${state.a.shot.clipId}#${ia % 2}`, state.b && `${state.b.shot.clipId}#${ib % 2}`])
-    for (const [key, v] of this.videos) if (!onScreen.has(key) && !v.paused) v.pause()
+    this.cueShots(t, [state.a, state.b])
+    const from = this.layerInput(state.a)
+    const to = this.layerInput(state.b)
+    // Rather than freeze through a transition, show the side of it that's ready.
+    const oneSided = this.playing && !!state.transition && (from === 'pending') !== (to === 'pending')
+    if (oneSided) state.transition = null
+    const a = oneSided && from === 'pending' ? to : from
+    const b = oneSided ? null : to
 
     if (a === 'pending' || b === 'pending') {
       this.onTime(t)
@@ -351,12 +358,15 @@ export class PreviewEngine {
    * decoded). While playing, the next rendered frame is used instead so playback isn't disturbed.
    */
   capture(t: number): Promise<string> {
-    const back = this.currentTime
-    const wasPlaying = this.playing
-    if (!wasPlaying) this.seek(t)
+    if (!this.playing) {
+      const back = this.returnTo ?? this.offset
+      this.seek(t)
+      this.returnTo = back
+    }
     return new Promise((resolve) =>
       this.captures.push((img) => {
-        if (!wasPlaying) this.seek(back)
+        const back = this.returnTo
+        if (back !== null) this.seek(back)
         resolve(img)
       }),
     )
@@ -369,12 +379,7 @@ export class PreviewEngine {
   dispose() {
     cancelAnimationFrame(this.raf)
     this.source?.stop()
-    for (const v of this.videos.values()) {
-      v.pause()
-      v.removeAttribute('src')
-      v.load()
-    }
-    this.videos.clear()
+    this.decks.dispose()
     this.compositor.dispose()
   }
 }

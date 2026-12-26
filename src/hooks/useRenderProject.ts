@@ -12,9 +12,12 @@ export function useRenderProject() {
   const song = useApp((s) => s.song)
   const plan = useMemo(
     () => (draft ? renderPlan(draft, { settings, words, fileCaptions, song }) : null),
-    [draft, settings, words, fileCaptions, song],
+    // Naming, starring or picturing a take doesn't change what plays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft?.plan, draft?.style, draft?.captionsOverride, settings, words, fileCaptions, song],
   )
-  const look = useMemo(() => (draft ? lookFor(draft.style, settings) : null), [draft, settings])
-  const captions = useMemo(() => (draft ? captionOptionsFor(draft.style, settings) : null), [draft, settings])
+  const style = draft?.style
+  const look = useMemo(() => (style ? lookFor(style, settings) : null), [style, settings])
+  const captions = useMemo(() => (style ? captionOptionsFor(style, settings) : null), [style, settings])
   return { draft, plan, look, captions }
 }

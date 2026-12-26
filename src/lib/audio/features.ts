@@ -58,8 +58,8 @@ export function computeFeatures(signal: Float32Array, sampleRate = ANALYSIS_RATE
   const frames = Math.max(1, Math.floor((signal.length - N_FFT) / HOP) + 1)
   const fft = new FFT(N_FFT)
   const win = hann(N_FFT)
-  const frame = new Float32Array(N_FFT)
-  const mags = new Float32Array(N_FFT / 2 + 1)
+  const windowed = [new Float32Array(N_FFT), new Float32Array(N_FFT)]
+  const spectra = [new Float32Array(N_FFT / 2 + 1), new Float32Array(N_FFT / 2 + 1)]
   const edges = bandEdges(sampleRate)
   const binHz = sampleRate / N_FFT
   const lowBands = edges.findIndex((e) => e * binHz >= LOW_HZ)
@@ -83,16 +83,26 @@ export function computeFeatures(signal: Float32Array, sampleRate = ANALYSIS_RATE
   const rms = new Float32Array(frames)
   const low = new Float32Array(frames)
 
-  for (let f = 0; f < frames; f++) {
+  const load = (f: number, into: Float32Array) => {
     const offset = f * HOP
     let sq = 0
     for (let i = 0; i < N_FFT; i++) {
       const s = signal[offset + i] ?? 0
       sq += s * s
-      frame[i] = s * win[i]
+      into[i] = s * win[i]
     }
     rms[f] = Math.sqrt(sq / N_FFT)
-    fft.magnitudes(frame, mags)
+  }
+
+  for (let f = 0; f < frames; f++) {
+    // Frames go through the transform in pairs.
+    if (f % 2 === 0) {
+      load(f, windowed[0])
+      const paired = f + 1 < frames
+      if (paired) load(f + 1, windowed[1])
+      fft.magnitudePair(windowed[0], paired ? windowed[1] : null, spectra[0], paired ? spectra[1] : null)
+    }
+    const mags = spectra[f % 2]
 
     for (let b = 0; b < BANDS; b++) {
       let e = 0

@@ -12,6 +12,17 @@ describe('FFT', () => {
     const peak = mags.indexOf(Math.max(...mags))
     expect(peak).toBe(32)
   })
+
+  it('transforms two frames at once without mixing them up', () => {
+    const n = 1024
+    const fft = new FFT(n)
+    const tone = (bin: number) => new Float32Array(n).map((_, i) => Math.sin((2 * Math.PI * bin * i) / n + 0.3))
+    const [a, b] = [new Float32Array(n / 2 + 1), new Float32Array(n / 2 + 1)]
+    fft.magnitudePair(tone(32), tone(75), a, b)
+    const alone = fft.magnitudes(tone(75), new Float32Array(n / 2 + 1))
+    expect(a.indexOf(Math.max(...a))).toBe(32)
+    b.forEach((v, k) => expect(v).toBeCloseTo(alone[k], 2))
+  })
 })
 
 describe('analyzeSong', () => {

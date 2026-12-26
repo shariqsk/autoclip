@@ -31,11 +31,35 @@ export class FFT {
 
   /** Magnitude spectrum (bins 0..size/2) of a real frame. `out` must hold size/2 + 1 values. */
   magnitudes(frame: Float32Array, out: Float32Array): Float32Array {
-    const { size, re, im, rev, cos, sin } = this
+    this.magnitudePair(frame, null, out, null)
+    return out
+  }
+
+  /**
+   * Magnitude spectra of two real frames for the price of one: a real signal's spectrum is symmetric,
+   * so a second one fits in the imaginary half of the transform and separates out afterwards.
+   */
+  magnitudePair(first: Float32Array, second: Float32Array | null, outFirst: Float32Array, outSecond: Float32Array | null) {
+    const { size, re, im, rev } = this
     for (let i = 0; i < size; i++) {
-      re[rev[i]] = frame[i]
-      im[rev[i]] = 0
+      re[rev[i]] = first[i]
+      im[rev[i]] = second ? second[i] : 0
     }
+    this.transform()
+    for (let k = 0; k <= size / 2; k++) {
+      const m = (size - k) % size
+      const evenRe = re[k] + re[m]
+      const evenIm = im[k] - im[m]
+      outFirst[k] = 0.5 * Math.sqrt(evenRe * evenRe + evenIm * evenIm)
+      if (!outSecond) continue
+      const oddRe = im[k] + im[m]
+      const oddIm = re[m] - re[k]
+      outSecond[k] = 0.5 * Math.sqrt(oddRe * oddRe + oddIm * oddIm)
+    }
+  }
+
+  private transform() {
+    const { size, re, im, cos, sin } = this
     for (let len = 2; len <= size; len <<= 1) {
       const half = len >> 1
       const step = size / len
@@ -53,8 +77,6 @@ export class FFT {
         }
       }
     }
-    for (let i = 0; i <= size / 2; i++) out[i] = Math.hypot(re[i], im[i])
-    return out
   }
 }
 

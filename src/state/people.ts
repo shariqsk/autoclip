@@ -11,9 +11,12 @@ import { facesFound, recut } from './actions'
 import { ASPECTS } from './settings'
 import { getState, setState, toast } from './store'
 
+/** Whether a clip's faces were found, with the expressions stories need (older projects have none). */
+const hasMoods = (faces: ClipFaces | undefined) => !!faces && (!faces.sightings.length || faces.sightings.some((f) => f.expression))
+
 /** Clips that can be searched for faces and haven't been yet. */
 export function unscannedClips(s = getState()): Clip[] {
-  return s.clips.filter((c) => c.status === 'ready' && c.kind === 'video' && c.analysis && !s.faces[c.id])
+  return s.clips.filter((c) => c.status === 'ready' && c.kind === 'video' && c.analysis && !hasMoods(s.faces[c.id]))
 }
 
 let scanning = false

@@ -179,7 +179,7 @@ Not just colours: each layout is its own take on the whole app, down to how take
 | **Flyer**          | A Y2K club flyer: chrome type, sticker panels, round style stickers and polaroid takes that bump on the beat | Chrome · Acid · Neon    |
 | **Glass**          | Your edit blurred huge behind floating frosted glass                                                         | Night · Day · Neon      |
 
-<p align="center"><img src="docs/studio.jpg" width="49%" alt="The Studio layout with a learned style selected" /> <img src="docs/welcome-flyer.jpg" width="49%" alt="The Flyer start screen, laid out like a club poster" /></p>
+<p align="center"><img src="docs/studio.jpg" width="49%" alt="The Studio layout with the effects panel open" /> <img src="docs/welcome-flyer.jpg" width="49%" alt="The Flyer start screen, laid out like a club poster" /></p>
 <p align="center"><img src="docs/welcome-glass.jpg" width="49%" alt="The Glass start screen in its Neon colourway" /></p>
 
 ## Run from source

@@ -22,12 +22,13 @@ export function Modal({
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
     ref.current?.focus()
+    return () => prev?.focus?.()
+  }, [])
+  // On its own, so a new close handler doesn't pull the focus out of a field being typed in.
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closable && onClose()
     window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      prev?.focus?.()
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [onClose, closable])
   return createPortal(
     <div

@@ -3,6 +3,7 @@
 // device. One project is kept; starting a new one replaces it.
 
 import { decodeAudioFile } from '../lib/audio/decode'
+import { currentTransition } from '../lib/edit/transitions'
 import { setSongFile } from './actions'
 import type { CaptionLine, CaptionWord, ClipAnalysis, ClipContent, ClipFaces, Person, SongAnalysis } from '../lib/types'
 import { getState, setState, subscribe, type AppState, type Draft } from './store'
@@ -175,7 +176,15 @@ export async function restore(p: SavedProject) {
       link: c.link,
       share: c.share,
     })),
-    drafts: p.drafts.map((d) => ({ ...d, past: [], future: [] })),
+    drafts: p.drafts.map((d) => ({
+      ...d,
+      past: [],
+      future: [],
+      plan: {
+        ...d.plan,
+        shots: d.plan.shots.map((s) => ({ ...s, transition: { ...s.transition, type: currentTransition(s.transition.type) } })),
+      },
+    })),
     activeDraftId: p.activeDraftId ?? p.drafts.at(-1)?.id ?? null,
     windowOverride: p.windowOverride,
     dropOverride: p.dropOverride,

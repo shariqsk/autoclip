@@ -16,10 +16,13 @@ export interface SavedStyle {
 const KEY = 'autoclip:learned-styles'
 const listeners = new Set<() => void>()
 
+/** Styles saved before packs existed get the plainest one; they were learned without any effects. */
+const upToDate = (s: SavedStyle): SavedStyle => ({ ...s, preset: { ...s.preset, pack: s.preset.pack ?? 'raw' } })
+
 function load(): SavedStyle[] {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(list) ? list.filter((s) => s?.preset?.id?.startsWith('learned-')) : []
+    return Array.isArray(list) ? list.filter((s) => s?.preset?.id?.startsWith('learned-')).map(upToDate) : []
   } catch {
     return []
   }

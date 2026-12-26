@@ -76,7 +76,6 @@ describe('the edit arc', () => {
     const hero = plan.shots.find((s) => s.phase === 'hero')!
     expect(intro.every((s) => (s.fx.mono ?? 0) > 0.9)).toBe(true)
     expect(hero.fx.mono ?? 0).toBe(0)
-    expect(hero.speed.kind).toBe('freeze')
     expect(plan.fadeOut).toBeGreaterThan(0)
   })
 

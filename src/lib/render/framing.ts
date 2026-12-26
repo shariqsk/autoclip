@@ -34,3 +34,24 @@ export function pictureArea(fit: FitMode, src: { width: number; height: number }
 export function stillZoom(layer: Layer): number {
   return 1.02 + 0.1 * layer.progress
 }
+
+/**
+ * Where a point of the source (fractions from the top-left) ends up in the frame, in frame heights from
+ * the bottom-left: the way round from how the edit shader reads the picture.
+ */
+export function toFrame(
+  src: { width: number; height: number; focusX: number; focusY: number; zoom: number },
+  view: { fit: FitMode; aspect: number; zoom: number },
+): (p: { x: number; y: number }) => { x: number; y: number } {
+  const { aspect } = view
+  const wide = src.width / src.height / aspect
+  const zoom = src.zoom * view.zoom
+  if (view.fit !== 'fill') {
+    const [w, h] = wide > 1 ? [1, 1 / wide] : [wide, 1]
+    return (p) => ({ x: ((p.x - 0.5) * w * zoom + 0.5) * aspect, y: (0.5 - p.y) * h * zoom + 0.5 })
+  }
+  const [w, h] = wide > 1 ? [1 / wide / zoom, 1 / zoom] : [1 / zoom, wide / zoom]
+  const hold = (c: number, size: number) => Math.min(1 - size / 2, Math.max(size / 2, c))
+  const [cx, cy] = [hold(src.focusX, w), hold(src.focusY, h)]
+  return (p) => ({ x: ((p.x - cx) / w + 0.5) * aspect, y: (cy - p.y) / h + 0.5 })
+}

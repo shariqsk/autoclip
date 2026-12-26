@@ -23,8 +23,8 @@ const used = (shots: Shot[]) => new Set(shots.map((s) => s.transition.type).filt
 
 describe('choosing transitions', () => {
   it('uses every one picked and nothing else, never twice running', () => {
-    const shots = chooseTransitions(many, ['burn', 'shatter', 'whip'])
-    expect(used(shots)).toEqual(new Set(['burn', 'shatter', 'whip']))
+    const shots = chooseTransitions(many, ['burn', 'luma', 'whip'])
+    expect(used(shots)).toEqual(new Set(['burn', 'luma', 'whip']))
     const seq = shots.map((s) => s.transition.type).filter((t) => t !== 'cut')
     seq.slice(1).forEach((t, i) => expect(t).not.toBe(seq[i]))
   })

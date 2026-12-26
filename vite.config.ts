@@ -23,21 +23,29 @@ function faceModels(): Plugin {
       })
     },
     generateBundle() {
-      for (const file of files) this.emitFile({ type: 'asset', fileName: `models/face/${file}`, source: readFileSync(path.join(dir, file)) })
+      for (const file of files)
+        this.emitFile({ type: 'asset', fileName: `models/face/${file}`, source: readFileSync(path.join(dir, file)) })
     },
   }
 }
 
-// Cutting people out of the frame (for text behind them): MediaPipe's runtime, copied from its package,
-// and Google's selfie segmenter (Apache 2.0, 250 KB), kept in models/. Both ship under models/segment/
-// so it works offline, like the face models.
+// Cutting people out of the frame and finding their shoulders, eyes and hands: MediaPipe's runtime,
+// copied from its package, with Google's selfie segmenter (250 KB) and pose landmarker (5.5 MB), both
+// Apache 2.0 and kept in models/. They ship under models/segment/ so it works offline, like the face
+// models.
 const SEGMENT_FILES: Record<string, string> = {
   'vision_wasm_internal.js': 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js',
   'vision_wasm_internal.wasm': 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm',
   'selfie_segmenter.tflite': 'models/selfie_segmenter.tflite',
+  'pose_landmarker_lite.task': 'models/pose_landmarker_lite.task',
 }
 function segmentModels(): Plugin {
-  const types: Record<string, string> = { js: 'text/javascript', wasm: 'application/wasm', tflite: 'application/octet-stream' }
+  const types: Record<string, string> = {
+    js: 'text/javascript',
+    wasm: 'application/wasm',
+    tflite: 'application/octet-stream',
+    task: 'application/octet-stream',
+  }
   return {
     name: 'autoclip-segment-models',
     configureServer(server) {

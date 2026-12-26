@@ -123,6 +123,22 @@ export function StoryPanel() {
           />
         </div>
 
+        <div className="space-y-1.5">
+          <div className="tag">Slow motion</div>
+          <Seg
+            value={s.slowMotion}
+            onChange={(slowMotion) => {
+              updateSettings({ slowMotion })
+              recut()
+            }}
+            options={[
+              { value: 'off', label: 'Off', title: 'Everything plays at its own speed' },
+              { value: 'drop', label: 'On the drop', title: 'One slow moment, on the biggest hit, when there is movement worth seeing' },
+              { value: 'style', label: 'More', title: 'Wherever the style likes it: intros, poses and endings too' },
+            ]}
+          />
+        </div>
+
         <Toggle
           label="Cut on hits"
           hint="Strums, stabs and fills get their own cuts, not just the beat"

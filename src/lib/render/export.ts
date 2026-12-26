@@ -19,10 +19,11 @@ import {
 import { drawBehind, drawCaptions, type CaptionOptions } from '../captions/render'
 import { frameAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
-import { Compositor, type LayerInput, type Look } from './compositor'
+import { Compositor, holdsPerson, type LayerInput, type Look } from './compositor'
 import { focusAt, motionAt, pictureArea, stillZoom } from './framing'
-import { needsMatte, shotsNeedMatte } from '../fx/levels'
-import { loadMatte, matteFrame } from '../people/matte'
+import { frameNeeds, shotsNeed } from '../fx/levels'
+import { loadPeople } from '../people/matte'
+import { SubjectTracker } from '../people/subject'
 import { ShotReader } from './shot-reader'
 import { openStill } from './still'
 
@@ -180,7 +181,9 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
   // Effects and text that work around the person need them cut out of the frame. If the segmenter can't
   // load, those effects sit out and the title is drawn over people instead of behind them.
   const behind = !!opts.captions?.titleBehind && plan.captions.some((l) => l.title)
-  if (behind || shotsNeedMatte(plan.shots)) await loadMatte().catch(() => {})
+  const people = shotsNeed(plan.shots)
+  if (behind || people.matte || plan.shots.some((s) => holdsPerson(s.transition.type))) await loadPeople(people).catch(() => {})
+  const tracker = new SubjectTracker()
 
   const format = new Mp4OutputFormat({ fastStart: 'in-memory' })
   const codec = await getFirstEncodableVideoCodec(format.getSupportedVideoCodecs(), { width, height })
@@ -229,7 +232,8 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
         if (shown || captionShown) compositor.setCaption(shown ? captionCanvas : null)
         captionShown = shown
       }
-      let cutOut = needsMatte(state.fx.vfx)
+      const wants = frameNeeds(state.fx.vfx)
+      let cutOut = wants.matte
       if (behind) {
         const shown = drawBehind(
           behindCtx,
@@ -244,7 +248,8 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
         behindShown = shown
         cutOut ||= shown
       }
-      compositor.setMatte(cutOut && a && !state.transition ? matteFrame(a.source) : null)
+      const follow = a && (state.transition ? holdsPerson(state.transition.type) : cutOut)
+      compositor.setSubject(follow ? tracker.track(a, { fit: opts.look.fit, aspect: width / height }, t, wants) : null)
       compositor.render({ a, b, transition: state.transition, fx: state.fx, look: opts.look, time: t })
       await videoSource.add(t, 1 / fps)
 

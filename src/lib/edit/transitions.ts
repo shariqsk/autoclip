@@ -6,22 +6,26 @@ import { createRng } from './rng'
 
 /** The transitions you can choose from. Hard cuts are what's left, and panels come with the collage. */
 export const PICKABLE: TransitionType[] = [
-  'flash',
+  'stepout',
+  'butterflies',
+  'crows',
   'zoom',
   'whip',
-  'spin',
   'push',
-  'glitch',
-  'slices',
-  'shatter',
+  'spin',
+  'flash',
   'burn',
-  'liquid',
   'luma',
-  'iris',
-  'pixels',
+  'glitch',
   'fade',
   'dip',
 ]
+
+/** Transitions that didn't earn their place, and what an edit that used one gets now. */
+const RETIRED: Record<string, TransitionType> = { slices: 'whip', iris: 'stepout', pixels: 'zoom', liquid: 'luma', shatter: 'glitch' }
+
+/** A saved transition by the name it has today. */
+export const currentTransition = (type: string): TransitionType => RETIRED[type] ?? (type as TransitionType)
 
 /** The ones a style uses on its own. */
 export function styleTransitions(style: StylePreset): TransitionType[] {
@@ -33,7 +37,19 @@ export function styleTransitions(style: StylePreset): TransitionType[] {
 const RATE: Partial<Record<ShotPhase, number>> = { intro: 0.8, hero: 1, flurry: 0.45, ride: 0.6, outro: 1 }
 
 /** Transitions that need longer than a whip pan to read, relative to it. */
-const LENGTH: Partial<Record<TransitionType, number>> = { fade: 1.6, burn: 1.8, liquid: 1.6, shatter: 1.8, luma: 1.6, iris: 1.3, panels: 4 }
+const LENGTH: Partial<Record<TransitionType, number>> = {
+  fade: 1.6,
+  burn: 1.8,
+  luma: 1.6,
+  stepout: 2.4,
+  butterflies: 2.4,
+  crows: 2.2,
+  zoom: 1.3,
+  whip: 1.3,
+  push: 1.3,
+  spin: 1.4,
+  panels: 4,
+}
 
 /** A transition's length for a cut between two shots, in seconds. */
 export function transitionLength(

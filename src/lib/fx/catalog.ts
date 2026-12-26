@@ -4,11 +4,13 @@
 
 import type { ShotFx, ShotPhase, VfxId } from '../types'
 
-export type EffectGroup = 'hits' | 'subject' | 'air' | 'screen' | 'light'
+export type EffectGroup = 'summon' | 'transform' | 'world' | 'hits' | 'air' | 'screen' | 'light'
 
 export const EFFECT_GROUPS: { id: EffectGroup; name: string; note: string }[] = [
+  { id: 'summon', name: 'From the person', note: 'Burst out from behind them and stay with them as they move' },
+  { id: 'transform', name: 'Change the person', note: 'What they turn into' },
+  { id: 'world', name: 'Change the world', note: 'What is behind them' },
   { id: 'hits', name: 'On the hits', note: 'Fire when the music lands' },
-  { id: 'subject', name: 'On the person', note: 'Cut out from the background' },
   { id: 'air', name: 'In the air', note: 'Weather, sparks and energy' },
   { id: 'light', name: 'Light and motion', note: 'How the lens sees it' },
   { id: 'screen', name: 'Whole screen', note: 'Change the picture itself' },
@@ -32,23 +34,20 @@ export interface Vfx extends EffectBase {
   phases: PhaseWeights
   /** 'hit' fires on drops, bar lines and cuts and dies away; 'hold' stays up for the whole shot. */
   trigger: 'hit' | 'hold'
-  /** Needs the person cut out of the frame. */
-  matte?: boolean
+  /** Needs the person cut out of the frame, or their shoulders, eyes and hands found as well. */
+  needs?: 'matte' | 'pose'
   /** Its own colour, which the effect colour replaces. */
   tint?: string
 }
 
 const EVERYWHERE: PhaseWeights = { tease: 1, intro: 1, build: 1, hero: 1, flurry: 1, ride: 1, outro: 1 }
 const LOUD: PhaseWeights = { tease: 0.8, build: 0.5, hero: 1, flurry: 0.8, ride: 0.5 }
+/** The moments that hold on someone. The build stays plain, so the drop has something to add. */
+const POSES: PhaseWeights = { intro: 0.7, hero: 1, flurry: 0.8, ride: 1, outro: 1 }
+/** Too much for every shot: the drop, and the breaths after it. */
+const RARE: PhaseWeights = { hero: 1, ride: 0.8, outro: 0.9 }
 
 export const VFX: Record<VfxId, Vfx> = {
-  impact: {
-    name: 'Impact frames',
-    note: 'A few frames of stark black and white as a hit lands, like anime',
-    group: 'hits',
-    phases: { tease: 1, hero: 1, flurry: 0.8 },
-    trigger: 'hit',
-  },
   shockwave: {
     name: 'Shockwave',
     note: 'A ring of bent air bursts out of the hit',
@@ -58,37 +57,155 @@ export const VFX: Record<VfxId, Vfx> = {
   },
   burst: { name: 'Zoom burst', note: 'The picture streaks out from the centre', group: 'hits', phases: LOUD, trigger: 'hit' },
   bulge: { name: 'Lens punch', note: 'The lens bulges toward you and snaps back', group: 'hits', phases: LOUD, trigger: 'hit' },
-  speedlines: {
-    name: 'Speed lines',
-    note: 'Manga lines racing in from the edges',
-    group: 'hits',
-    phases: { tease: 1, build: 0.6, hero: 1, flurry: 0.8 },
-    trigger: 'hit',
+  butterflies: {
+    name: 'Butterflies',
+    note: 'Glowing butterflies pour out from behind their back',
+    group: 'summon',
+    phases: POSES,
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#338cff',
+  },
+  wings: {
+    name: 'Wings',
+    note: 'Feathered wings unfold from their shoulders',
+    group: 'summon',
+    phases: RARE,
+    trigger: 'hold',
+    needs: 'pose',
+    tint: '#fffaf0',
+  },
+  crows: {
+    name: 'Crows',
+    note: 'A murder of crows scatters from behind them',
+    group: 'summon',
+    phases: POSES,
+    trigger: 'hold',
+    needs: 'matte',
+  },
+  petals: {
+    name: 'Blossom',
+    note: 'Petals caught in a slow whirl around them',
+    group: 'summon',
+    phases: EVERYWHERE,
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#ff9ec2',
+  },
+  halo: {
+    name: 'Halo',
+    note: 'A ring of light and turning rays behind their head',
+    group: 'summon',
+    phases: { ...RARE, intro: 0.7 },
+    trigger: 'hold',
+    needs: 'pose',
+    tint: '#ffc75c',
+  },
+  eyes: {
+    name: 'Burning eyes',
+    note: 'Their eyes light up and leave trails as they turn',
+    group: 'summon',
+    phases: EVERYWHERE,
+    trigger: 'hold',
+    needs: 'pose',
+    tint: '#ff1a14',
+  },
+  fists: {
+    name: 'Fists of fire',
+    note: 'Their hands burn, and every punch drags the flames along',
+    group: 'summon',
+    phases: { ...EVERYWHERE, intro: 0.6 },
+    trigger: 'hold',
+    needs: 'pose',
+    tint: '#ff5c0f',
   },
   aura: {
     name: 'Aura',
-    note: 'Energy burning around the person',
-    group: 'subject',
-    phases: { intro: 0.8, build: 0.4, hero: 1, flurry: 0.35, ride: 0.4, outro: 0.8 },
+    note: 'Flames of energy burning around them',
+    group: 'transform',
+    phases: { intro: 0.8, build: 0.4, hero: 1, flurry: 0.6, ride: 0.7, outro: 0.8 },
     trigger: 'hold',
-    matte: true,
-    tint: '#ffb020',
+    needs: 'matte',
+    tint: '#ff991a',
+  },
+  outline: {
+    name: 'Neon outline',
+    note: 'A line of light runs round them and glows on the wall behind',
+    group: 'transform',
+    phases: { intro: 0.6, build: 0.5, hero: 1, flurry: 0.8, ride: 0.8, outro: 0.8 },
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#40a6ff',
+  },
+  clones: {
+    name: 'Shadow clones',
+    note: 'Copies of them step out to both sides',
+    group: 'transform',
+    phases: RARE,
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#739eff',
+  },
+  gold: {
+    name: 'Gold statue',
+    note: 'They turn to polished metal from the ground up',
+    group: 'transform',
+    phases: RARE,
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#ffb838',
+  },
+  shadow: {
+    name: 'Shadow form',
+    note: 'They go black, with smoke pouring off them',
+    group: 'transform',
+    phases: { ...RARE, intro: 0.8 },
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#8c9ed9',
+  },
+  dust: {
+    name: 'Dust',
+    note: 'They gather out of burning dust, and blow away at the end',
+    group: 'transform',
+    phases: { hero: 1, outro: 1 },
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#ff9e47',
+  },
+  galaxy: {
+    name: 'Galaxy',
+    note: 'Deep space opens up behind them',
+    group: 'world',
+    phases: RARE,
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#6b3df2',
+  },
+  inferno: {
+    name: 'Inferno',
+    note: 'A wall of fire behind them, lighting their edges',
+    group: 'world',
+    phases: { ...RARE, flurry: 0.6 },
+    trigger: 'hold',
+    needs: 'matte',
+    tint: '#ff5c0d',
   },
   spotlight: {
     name: 'Spotlight',
     note: 'Everything behind the person falls dark',
-    group: 'subject',
+    group: 'world',
     phases: { intro: 1, hero: 0.8, ride: 0.6, outro: 1 },
     trigger: 'hold',
-    matte: true,
+    needs: 'matte',
   },
   isolate: {
     name: 'Colour pop',
     note: 'The person in colour, the rest in black and white',
-    group: 'subject',
+    group: 'world',
     phases: EVERYWHERE,
     trigger: 'hold',
-    matte: true,
+    needs: 'matte',
   },
   lightning: {
     name: 'Lightning',
@@ -124,15 +241,6 @@ export const VFX: Record<VfxId, Vfx> = {
     tint: '#5aa0ff',
   },
   vhs: { name: 'VHS', note: 'Tape wobble, colour bleed and scan lines', group: 'screen', phases: EVERYWHERE, trigger: 'hold' },
-  halftone: { name: 'Comic', note: 'Printed in ink and dots', group: 'screen', phases: LOUD, trigger: 'hold' },
-  duotone: {
-    name: 'Blood red',
-    note: 'The whole picture in black and one colour',
-    group: 'screen',
-    phases: { build: 0.8, hero: 1, flurry: 0.5 },
-    trigger: 'hold',
-    tint: '#ff1420',
-  },
   mirror: {
     name: 'Mirror',
     note: 'One half reflected onto the other',
@@ -190,56 +298,6 @@ export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[]
 
 /** Levels of any number of effects, 0–1. */
 export type EffectLevels = Partial<Record<EffectId, number>>
-
-/** Sets of effects that go together. A pack replaces everything else; `null` levels follow the style. */
-export const EFFECT_PACKS: { id: string; name: string; note: string; levels: EffectLevels | null }[] = [
-  { id: 'style', name: 'Style', note: "The style's own effects", levels: null },
-  { id: 'clean', name: 'Clean', note: 'Nothing but the cuts', levels: {} },
-  {
-    id: 'aura',
-    name: 'Aura farm',
-    note: 'Energy, sparks and a dark room',
-    levels: { aura: 0.9, spotlight: 0.6, embers: 0.5, push: 0.6, impact: 0.6, flash: 0.7, pulse: 0.4, mono: 1 },
-  },
-  {
-    id: 'anime',
-    name: 'Anime',
-    note: 'Impact frames and speed lines',
-    levels: { impact: 1, speedlines: 0.9, shockwave: 0.6, burst: 0.6, aura: 0.6, shake: 0.8, pulse: 0.7 },
-  },
-  {
-    id: 'storm',
-    name: 'Storm',
-    note: 'Lightning, rain and smoke',
-    levels: { lightning: 0.9, rain: 0.7, smoke: 0.5, shake: 0.5, flash: 0.6, pulse: 0.4, push: 0.4 },
-  },
-  {
-    id: 'villain',
-    name: 'Villain',
-    note: 'Blood red and closing in',
-    levels: { duotone: 0.9, smoke: 0.5, echo: 0.4, shake: 0.6, rgb: 0.4, push: 0.7, pulse: 0.5, impact: 0.5 },
-  },
-  { id: 'tape', name: 'Old tape', note: 'VHS, trails and colour bleed', levels: { vhs: 0.8, echo: 0.4, rgb: 0.5, pulse: 0.4, flash: 0.4 } },
-  {
-    id: 'comic',
-    name: 'Comic',
-    note: 'Ink, dots and impact',
-    levels: { halftone: 0.9, impact: 0.8, bulge: 0.6, shockwave: 0.5, pulse: 0.6 },
-  },
-]
-
-/** The settings a pack stands for. Anything it doesn't name is off, whatever the style does. */
-export const packLevels = (pack: { levels: EffectLevels | null }): EffectLevels => {
-  const { levels } = pack
-  return levels ? Object.fromEntries(EFFECT_IDS.map((id) => [id, levels[id] ?? 0])) : {}
-}
-
-/** The pack these settings match exactly, if any. */
-export const packOf = (levels: EffectLevels) =>
-  EFFECT_PACKS.find((p) => {
-    const own = packLevels(p)
-    return EFFECT_IDS.every((id) => own[id] === levels[id])
-  })
 
 /** Colours for the aura, sparks, lightning and the rest. */
 export const EFFECT_COLORS = ['#ffb020', '#ff1420', '#ff4fd8', '#8a4dff', '#2b8cff', '#25e6c0', '#ffffff']

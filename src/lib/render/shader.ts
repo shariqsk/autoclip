@@ -4,6 +4,7 @@
 // caption layer on top. The newer transitions and the effects have files of their own.
 
 import { TRANSITIONS_GLSL } from './shader-transitions'
+import { PERSON_GLSL } from './shader-person'
 import { VFX_BODY, vfxHead } from './shader-vfx'
 
 export const VERTEX = /* glsl */ `#version 300 es
@@ -24,7 +25,14 @@ uniform sampler2D uA;
 uniform sampler2D uB;
 uniform sampler2D uCaption;
 uniform sampler2D uPrev;  // the last frame drawn, for motion blur
-uniform sampler2D uMatte; // where the people are in shot A (rows from the top)
+uniform sampler2D uMatte; // where the people are in shot A (see person-mask.ts)
+uniform sampler2D uHalo;  // the matte blurred: a little, and a lot
+uniform vec4 uRegion;     // the part of shot A those cover: x, y, width, height
+uniform float uPresence;  // 0–1: how sure it is that someone's there
+uniform float uScale;     // how big they are: shoulders to hips, in frame heights
+uniform sampler2D uObjectsBack;  // things flying behind the people, and in front (see objects-pass.ts)
+uniform sampler2D uObjectsFront;
+uniform bool uHasObjects;
 uniform sampler2D uBehind; // text that goes behind the people
 uniform bool uHasMatte;
 uniform bool uHasBehind;
@@ -140,16 +148,6 @@ vec3 layerB(vec2 p, float zoom, float rgb) {
 
 float easeInOut(float t) { return t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0; }
 
-vec3 radialBlur(vec2 p, float zoom, float amount, bool useB) {
-  vec3 s = vec3(0.0);
-  for (int i = 0; i < 10; i++) {
-    float k = 1.0 - amount * float(i) / 10.0;
-    vec2 q = 0.5 + (p - 0.5) * k;
-    s += useB ? layerB(q, zoom, uRgb) : layerA(q, zoom, uRgb);
-  }
-  return s / 10.0;
-}
-
 vec2 rotateAround(vec2 p, float a) {
   float aspect = uOut.x / uOut.y;
   vec2 d = p - 0.5;
@@ -165,6 +163,33 @@ vec2 panelCrop(vec2 size) {
   return vec2(min(1.0, pa), min(1.0, 1.0 / pa));
 }
 
+// Where output point p falls in the matte, read through the same framing as the picture. False outside it.
+bool intoMatte(vec2 p, out vec2 at) {
+  float zoom = uZoomA * (1.0 + uZoom);
+  vec2 uv;
+  if (uFit == 1 || uFit == 2) {
+    bool inside;
+    uv = containUV(p, uSizeA, zoom, inside);
+    if (!inside) return false;
+  } else {
+    uv = coverUV(p, uSizeA, uFocusA, zoom);
+  }
+  at = clamp((uv - uRegion.xy) / uRegion.zw, 0.0, 1.0);
+  return true;
+}
+
+// How much of output point p is a person in shot A.
+float matteAt(vec2 p) {
+  vec2 at;
+  return intoMatte(p, at) ? texture(uMatte, at).r : 0.0;
+}
+
+// The matte around p, blurred a little and a lot.
+vec2 haloAt(vec2 p) {
+  vec2 at;
+  return intoMatte(p, at) ? texture(uHalo, at).rg : vec2(0.0);
+}
+
 ${TRANSITIONS_GLSL}
 vec3 composite(vec2 p) {
   float z = 1.0 + uZoom;
@@ -175,35 +200,6 @@ vec3 composite(vec2 p) {
     vec3 c = t < 0.5 ? layerA(p, z, uRgb) : layerB(p, z, uRgb);
     float w = pow(1.0 - abs(t - 0.5) * 2.0, 1.6);
     return mix(c, uTrans == T_FLASH ? vec3(1.0) : vec3(0.0), w);
-  }
-  if (uTrans == T_ZOOM) {
-    // Punch into the outgoing shot, land on the incoming one zoomed and settle.
-    if (t < 0.5) {
-      float k = easeInOut(t * 2.0);
-      return radialBlur(p, z * (1.0 + 0.9 * k), 0.25 * k, false);
-    }
-    float k = 1.0 - easeInOut((t - 0.5) * 2.0);
-    return radialBlur(p, z * (1.0 + 0.9 * k), 0.25 * k, true);
-  }
-  if (uTrans == T_WHIP) {
-    float e = easeInOut(t);
-    float blur = sin(PI * t) * 0.12;
-    vec3 s = vec3(0.0);
-    for (int i = 0; i < 9; i++) {
-      float o = (float(i) / 8.0 - 0.5) * blur;
-      float x = p.x + o;
-      s += x < 1.0 - e ? layerA(vec2(x + e, p.y), z, uRgb) : layerB(vec2(x - (1.0 - e), p.y), z, uRgb);
-    }
-    return s / 9.0;
-  }
-  if (uTrans == T_GLITCH) {
-    float slice = floor(p.y * 18.0);
-    float r = hash(vec2(slice, floor(uTime * 24.0)));
-    float strength = sin(PI * t);
-    vec2 q = p + vec2((r - 0.5) * 0.25 * strength, 0.0);
-    bool showB = t > 0.35 + 0.3 * r;
-    float split = 0.6 * strength;
-    return showB ? layerB(q, z, uRgb + split) : layerA(q, z, uRgb + split);
   }
   if (uTrans == T_PANELS) {
     // Picture in picture: the next shot opens in a panel over this one, a second panel joins it,
@@ -227,13 +223,6 @@ vec3 composite(vec2 p) {
       c = layerB(0.5 + (q - 0.5) * panelCrop(hi1 - lo1), z, uRgb);
     }
     return c;
-  }
-  if (uTrans == T_SPIN) {
-    float e = easeInOut(t);
-    float a = t < 0.5 ? e * 1.2 : -(1.0 - e) * 1.2;
-    vec2 q = rotateAround(p, a);
-    float zz = z * (1.0 + sin(PI * t) * 0.6);
-    return t < 0.5 ? layerA(q, zz, uRgb) : layerB(q, zz, uRgb);
   }
   return modernTransition(uTrans, p, z, t);
 }
@@ -284,20 +273,6 @@ vec3 leaks(vec2 p, float t) {
   return acc;
 }
 
-// How much of output point p is a person in shot A, read through the same framing as the picture.
-float matteAt(vec2 p) {
-  float zoom = uZoomA * (1.0 + uZoom);
-  vec2 uv;
-  if (uFit == 1 || uFit == 2) {
-    bool inside;
-    uv = containUV(p, uSizeA, zoom, inside);
-    if (!inside) return 0.0;
-  } else {
-    uv = clamp(coverUV(p, uSizeA, uFocusA, zoom), 0.0, 1.0);
-  }
-  return smoothstep(0.3, 0.7, texture(uMatte, vec2(uv.x, 1.0 - uv.y)).r);
-}
-
 vec3 grade(vec3 c) {
   c = c + uLift * (1.0 - c);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -309,7 +284,17 @@ vec3 grade(vec3 c) {
   return clamp(c, 0.0, 1.0);
 }
 
+// Per-shot black and white, with a little extra contrast so it reads as a choice, not a fault.
+vec3 drain(vec3 c, float amount) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return mix(c, vec3(clamp((l - 0.5) * 1.15 + 0.5, 0.0, 1.0)), clamp(amount, 0.0, 1.0));
+}
+
+// Another point of the picture, coloured like the rest of it.
+vec3 dressed(vec2 p) { return drain(grade(layerA(p, 1.0 + uZoom, 0.0)), uMonoMix); }
+
 ${VFX_BODY}
+${PERSON_GLSL}
 void main() {
   vec2 p = gl_FragCoord.xy / uOut;
   vec2 q = warp(rotateAround(p, uRot) + uShake);
@@ -318,22 +303,10 @@ void main() {
   c += glow(q) * uGlow * vec3(1.0, 0.92, 0.85);
   c = grade(c);
   if (uLeaks > 0.01) c = 1.0 - (1.0 - c) * (1.0 - clamp(leaks(p, uTime) * uLeaks, 0.0, 1.0));
-  // Per-shot black and white, with a little extra contrast so it reads as a choice, not a fault.
-  float mono = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // With colour pop on, the person keeps theirs.
-  float drained = clamp(uMonoMix, 0.0, 1.0) * (1.0 - person * uV[V_ISOLATE]);
-  c = mix(c, vec3(clamp((mono - 0.5) * 1.15 + 0.5, 0.0, 1.0)), drained);
-  c = behindPerson(c, q, person);
-  // Text behind the people: drawn over the picture, then the people are put back on top of it. Mid
-  // transition there's no single shot to cut out, so the text just sits on top.
-  if (uHasBehind) {
-    vec4 bt = texture(uBehind, vec2(p.x, 1.0 - p.y));
-    vec3 under = c * (1.0 - bt.a) + bt.rgb;
-    c = mix(under, c, person);
-  }
-  c = aura(c, q, person);
+  c = drain(c, uMonoMix * (1.0 - person * uV[V_ISOLATE]));
+  c = staged(c, p, q, person);
   c = inTheAir(c, p, q);
-  c = printed(c, p);
   c *= 1.0 - clamp(uDim, 0.0, 1.0);
   c = mix(c, vec3(1.0), clamp(uFlash, 0.0, 1.0) * 0.85);
 

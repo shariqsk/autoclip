@@ -89,6 +89,13 @@ function hitsNear(hits: Hit[], t: number, window = HIT_TAIL): Hit[] {
   return out
 }
 
+/** The part of a shot that no transition covers. */
+function clearOf(shots: Shot[], shot: Shot): [number, number] {
+  const i = shots.indexOf(shot)
+  const half = (s: Shot | undefined) => (s && s.transition.type !== 'cut' ? s.transition.duration / 2 : 0)
+  return [shot.start + (i > 0 ? half(shot) : 0), shot.end - half(shots[i + 1])]
+}
+
 export function frameAt(plan: EditPlan, t: number, clipDurations: Record<string, number> = {}): FrameState {
   const { shots } = plan
   const none: FrameState = {
@@ -145,7 +152,8 @@ export function frameAt(plan: EditPlan, t: number, clipDurations: Record<string,
   const sinceStart = t - active.start
   const flash = fx.flash * decay(sinceStart, 0.14)
   const progress = active === a.shot ? a.progress : (b?.progress ?? 0)
-  zoom += fx.push * progress
+  // A negative push starts close and pulls back.
+  zoom += fx.push >= 0 ? fx.push * progress : -fx.push * (1 - progress)
   const seed = active.start * 13.7
 
   // Colour comes back across a transition, not in a jump.
@@ -177,7 +185,7 @@ export function frameAt(plan: EditPlan, t: number, clipDurations: Record<string,
       dim: Math.min(1, dim),
       // Light washes over each new shot, a little before the cut lands.
       leak: i === 0 && !transition ? 0 : Math.max(decay(t - cur.start + 0.08, 0.45), next ? decay(next.start - t - 0.08, 0.12) * 0.5 : 0),
-      vfx: vfxAt(active, hits, t),
+      vfx: vfxAt(active, hits, t, clearOf(shots, active)),
     },
   }
 }

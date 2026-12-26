@@ -14,6 +14,8 @@ const off = VFX_IDS.map(() => '0.0').join(', ')
 export const vfxHead = (effects: boolean) => /* glsl */ `
 ${effects ? `uniform float uV[${VFX_IDS.length}];` : `const float uV[${VFX_IDS.length}] = float[${VFX_IDS.length}](${off});`}
 uniform float uHitAge;   // seconds since the last big hit
+uniform float uSince;    // seconds since the shot started, and until it ends
+uniform float uLeft;
 uniform float uBeat;     // jumps to 1 on every beat and falls away
 uniform vec3 uTint;      // your effect colour
 uniform bool uHasTint;
@@ -87,7 +89,7 @@ vec3 picture(vec2 q) {
   return c;
 }
 
-// ——— Around the person ———
+// ——— Behind the person ———
 
 vec3 behindPerson(vec3 c, vec2 q, float person) {
   if (uV[V_SPOTLIGHT] > 0.01) {
@@ -95,36 +97,8 @@ vec3 behindPerson(vec3 c, vec2 q, float person) {
     float lit = uHasMatte ? person : smoothstep(0.55, 0.15, length(d));
     c *= mix(1.0, 0.16 + 0.84 * lit, uV[V_SPOTLIGHT]);
   }
-  if (uV[V_ISOLATE] > 0.01 && uHasMatte) c = mix(c, mix(vec3(luma(c)) * 0.85, c * 1.06, person), uV[V_ISOLATE]);
+  if (uV[V_ISOLATE] > 0.01 && uHasMatte) c = mix(c, vec3(luma(c)) * 0.85, uV[V_ISOLATE]);
   return c;
-}
-
-vec3 aura(vec3 c, vec2 q, float person) {
-  float k = uV[V_AURA];
-  if (k < 0.01 || !uHasMatte || uTrans != 0) return c;
-  vec3 col = tinted(vec3(1.0, 0.69, 0.13));
-  float aspect = uOut.x / uOut.y;
-  // Flames lick upward: look for the person a little below, with the path bent by rising noise.
-  vec2 rise = vec2((fbm(vec2(q.x * 7.0, q.y * 5.0 - uTime * 1.9)) - 0.47) * 0.09, 0.0);
-  float near = 0.0;
-  float far = 0.0;
-  // A spiral of samples, turned per pixel so the falloff comes out smooth instead of in rings.
-  float turn = hash(gl_FragCoord.xy) * 6.2832;
-  for (int i = 0; i < 14; i++) {
-    float a = float(i) * 2.39996 + turn;
-    vec2 dir = vec2(cos(a) / aspect, sin(a)) * sqrt((float(i) + 0.5) / 14.0);
-    near += matteAt(q + dir * 0.016);
-    far += matteAt(q + rise + dir * 0.07 - vec2(0.0, 0.045));
-  }
-  near /= 14.0;
-  far /= 14.0;
-  float flame = far * (0.55 + 0.9 * fbm(vec2(q.x * 11.0, q.y * 8.0 - uTime * 3.2)));
-  float rim = near * (1.0 - near) * 4.0;
-  float power = k * (0.75 + 0.5 * uBeat);
-  vec3 light = col * flame * (1.0 - person) * 1.7 + mix(col, vec3(1.0), 0.65) * rim * (0.35 + 0.65 * (1.0 - person));
-  // Light can't add to a white wall, so the wall takes on the colour too.
-  c *= mix(vec3(1.0), col, clamp(flame * (1.0 - person) * power * 1.3, 0.0, 0.85));
-  return screen(c, light * power);
 }
 
 // ——— In the air ———
@@ -204,18 +178,6 @@ vec3 flare(vec2 q) {
   return tinted(vec3(0.35, 0.63, 1.0)) * s / 3.4;
 }
 
-// Lines race in from the edges and leave the middle clear. Redrawn on twos, like animation.
-float speedLines(vec2 p) {
-  vec2 d = vec2((p.x - 0.5) * uOut.x / uOut.y, p.y - 0.5);
-  float a = atan(d.y, d.x) / PI;
-  float frame = floor(uTime * 12.0);
-  float slice = floor(a * 70.0);
-  float h = hash(vec2(slice, frame));
-  float edge = abs(fract(a * 70.0) - 0.5) * 2.0;
-  float inner = 0.3 + 0.3 * hash(vec2(slice, frame + 7.0));
-  return step(0.45, h) * smoothstep(1.0, 0.55, edge + 0.35 * (1.0 - smoothstep(inner, 0.95, length(d)))) * smoothstep(inner, inner + 0.12, length(d));
-}
-
 vec3 inTheAir(vec3 c, vec2 p, vec2 q) {
   if (uV[V_SMOKE] > 0.01) c = mix(c, vec3(0.62, 0.64, 0.68), smoke(p) * uV[V_SMOKE] * 0.75);
   if (uV[V_FLARE] > 0.01) c = screen(c, flare(q) * uV[V_FLARE]);
@@ -225,37 +187,7 @@ vec3 inTheAir(vec3 c, vec2 p, vec2 q) {
   return c;
 }
 
-// ——— Printing the picture ———
-
-vec3 printed(vec3 c, vec2 p) {
-  if (uV[V_DUOTONE] > 0.01) {
-    float l = clamp((luma(c) - 0.5) * 1.35 + 0.5, 0.0, 1.0);
-    vec3 ink = tinted(vec3(1.0, 0.08, 0.12));
-    c = mix(c, mix(ink * smoothstep(0.0, 0.75, l), vec3(1.0), smoothstep(0.82, 1.0, l) * 0.8), uV[V_DUOTONE]);
-  }
-  if (uV[V_HALFTONE] > 0.01) {
-    float pitch = uOut.y / 150.0;
-    vec2 g = mat2(0.866, -0.5, 0.5, 0.866) * gl_FragCoord.xy / pitch;
-    float l = luma(c);
-    float dot_ = length(fract(g) - 0.5);
-    float size = sqrt(clamp(1.0 - l, 0.0, 1.0)) * 0.72;
-    vec3 flat_ = floor(clamp(c * 1.15 + 0.06, 0.0, 1.0) * 4.0 + 0.5) / 4.0;
-    vec3 ink = mix(flat_, flat_ * 0.28, smoothstep(size + 0.08, size - 0.08, dot_) * smoothstep(0.85, 0.55, l));
-    c = mix(c, l < 0.07 ? vec3(0.03, 0.03, 0.06) : ink, uV[V_HALFTONE]);
-  }
-  if (uV[V_SPEEDLINES] > 0.01) c = mix(c, vec3(1.0), speedLines(p) * uV[V_SPEEDLINES] * smoothstep(0.4, 0.15, uHitAge));
-  // Halfway through a flash or a dip there's no picture to draw.
-  if (uV[V_IMPACT] > 0.01 && uHitAge < 0.13 && uTrans != T_FLASH && uTrans != T_DIP) {
-    // White on black, then black on white, then gone: two drawings, each held for a couple of frames.
-    // The line between them follows the picture, so a dark scene doesn't come out blank.
-    float level = 0.0;
-    for (int i = 0; i < 6; i++) level += luma(layerA(vec2(0.3 + 0.4 * float(i % 2), 0.2 + 0.3 * float(i / 2)), uZoom, 0.0));
-    level = clamp(level / 6.0 * 1.15, 0.14, 0.5);
-    float stark = smoothstep(level * 0.88, level * 1.12, luma(c) + (speedLines(p) - 0.2) * 0.3);
-    c = mix(c, vec3(uHitAge < 0.065 ? 1.0 - stark : stark), clamp(uV[V_IMPACT] * 3.0, 0.0, 1.0));
-  }
-  return c;
-}
+// ——— Whole screen ———
 
 vec3 tape(vec3 c, vec2 p) {
   float k = uV[V_VHS];

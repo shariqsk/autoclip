@@ -1,10 +1,13 @@
 // Every user-facing choice, with defaults. Settings are saved to localStorage; media never is.
 
 import type { Flow } from '../lib/edit/assign'
+import type { SlowMotion } from '../lib/edit/plan'
 import type { StyleId } from '../lib/edit/presets'
 import type { StoryChoice } from '../lib/edit/story'
+import { currentTransition } from '../lib/edit/transitions'
 import type { LengthChoice } from '../lib/edit/window'
 import type { EffectLevels, LookFxId } from '../lib/fx/catalog'
+import type { PackChoice } from '../lib/fx/stack'
 import type { Platform } from '../lib/share/post'
 import type { AspectId, CaptionPosition, CaptionStyle, ContentMix, FitMode, Grade, TitleAt, TitleLook, TransitionType } from '../lib/types'
 
@@ -37,6 +40,8 @@ export interface Settings {
   pace: Pace
   /** Cut on standout hits in the music (strums, stabs, fills), not only the beat. */
   hitCuts: boolean
+  /** Where shots may play slower than life. */
+  slowMotion: SlowMotion
   /** How much of each shot type (big moments, action, b-roll…) the edit uses. */
   mix: ContentMix
   variety: number
@@ -45,7 +50,9 @@ export interface Settings {
   grain: number | 'style'
   vignette: number | 'style'
   letterbox: boolean | 'style'
-  /** Effects you've added, turned down or removed (0). The rest follow the style. */
+  /** The look: effects, colour and transitions that go together. 'style' is the one the edit style comes with. */
+  pack: PackChoice
+  /** Effects you've added, turned down or removed (0). The rest follow the pack. */
   effects: EffectLevels
   /** Colour for the aura, sparks and lightning, or null for each effect's own. */
   effectColor: string | null
@@ -100,12 +107,14 @@ export const DEFAULT_SETTINGS: Settings = {
   story: 'auto',
   pace: 'style',
   hitCuts: true,
+  slowMotion: 'drop',
   mix: { finish: 'some', action: 'some', broll: 'some', celebrate: 'some', talk: 'some', text: 'none' },
   variety: 0.6,
   grade: 'style',
   grain: 'style',
   vignette: 'style',
   letterbox: 'style',
+  pack: 'style',
   effects: {},
   effectColor: null,
   transitions: null,
@@ -181,6 +190,7 @@ export function loadSettings(): Settings {
       ...DEFAULT_SETTINGS,
       ...saved,
       effects: { ...effects, ...saved.effects },
+      transitions: saved.transitions ? [...new Set(saved.transitions.map(currentTransition))] : null,
       captions: { ...DEFAULT_SETTINGS.captions, ...saved.captions },
       voiceover: { ...DEFAULT_SETTINGS.voiceover, ...saved.voiceover },
       nameplate: { ...DEFAULT_SETTINGS.nameplate, ...saved.nameplate },

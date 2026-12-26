@@ -3,12 +3,13 @@
 // compositor and captions are the same ones the exporter uses.
 
 import { drawBehind, drawCaptions, type CaptionOptions } from '../captions/render'
-import { loadMatte, matteFrame } from '../people/matte'
+import { loadPeople } from '../people/matte'
+import { SubjectTracker } from '../people/subject'
 import { speedAt } from '../edit/speed'
-import { needsMatte, shotsNeedMatte } from '../fx/levels'
+import { frameNeeds, shotsNeed } from '../fx/levels'
 import { frameAt, shotIndexAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
-import { Compositor, type LayerInput, type Look } from './compositor'
+import { Compositor, holdsPerson, type LayerInput, type Look } from './compositor'
 import { focusAt, motionAt, pictureArea, stillZoom } from './framing'
 
 export interface PreviewClip {
@@ -32,6 +33,7 @@ const SYNC_TOLERANCE = 0.12
 
 export class PreviewEngine {
   private compositor: Compositor
+  private tracker = new SubjectTracker()
   private captionCanvas: OffscreenCanvas
   private captionCtx: OffscreenCanvasRenderingContext2D
   private captionShown = false
@@ -114,8 +116,13 @@ export class PreviewEngine {
     if (this.offset > this.duration) this.offset = 0
     // Effects and text that work around the person need the segmenter: start loading it now, so it's
     // ready when they come up.
-    if (shotsNeedMatte(project.plan.shots) || (project.captions?.titleBehind && project.plan.captions.some((l) => l.title)))
-      void loadMatte()
+    const needs = shotsNeed(project.plan.shots)
+    if (
+      needs.matte ||
+      project.plan.shots.some((s) => holdsPerson(s.transition.type)) ||
+      (project.captions?.titleBehind && project.plan.captions.some((l) => l.title))
+    )
+      void loadPeople(needs)
         .then(() => (this.dirty = true))
         .catch(() => {})
     if (audioChanged && this.playing) this.startAudio(this.currentTime)
@@ -302,8 +309,9 @@ export class PreviewEngine {
       this.captionShown = false
     }
     const behind = this.drawBehind(t, a)
-    const cutOut = !!a && !state.transition && (behind || needsMatte(state.fx.vfx))
-    this.compositor.setMatte(cutOut ? matteFrame(a.source) : null)
+    const needs = frameNeeds(state.fx.vfx)
+    const cutOut = !!a && (state.transition ? holdsPerson(state.transition.type) : behind || needs.matte)
+    this.compositor.setSubject(cutOut ? this.tracker.track(a, { fit: project.look.fit, aspect: width / height }, t, needs) : null)
     this.compositor.render({ a, b, transition: state.transition, fx: state.fx, look: project.look, time: t })
     this.dirty = this.compositor.unfinished
     if (!this.warm && this.compositor.ready) {

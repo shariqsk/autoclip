@@ -1,6 +1,8 @@
 import { getStyle } from '../../lib/edit/presets'
+import { getPack } from '../../lib/fx/packs'
 import { GRADES } from '../../lib/render/compositor'
 import type { Grade } from '../../lib/types'
+import { baseLook } from '../../state/derive'
 import { activeDraft, updateSettings, useApp } from '../../state/store'
 import { cx } from '../format'
 import { Slider, SliderBank, Toggle } from '../ui'
@@ -16,12 +18,17 @@ const SWATCH: Record<Grade, string[]> = {
   vintage: ['#e8c99a', '#8f9a84', '#6b5a48'],
   neon: ['#ff4fd8', '#29e0ff', '#7a2cff'],
   bleach: ['#c9c2b8', '#5f6468', '#101214'],
+  onyx: ['#d8b48f', '#4a6076', '#0b0d10'],
+  dusk: ['#ff9fa0', '#6a5cc8', '#2a1b4f'],
+  night: ['#9fc4e8', '#245a9e', '#081a33'],
+  ember: ['#ffb066', '#a0522d', '#2a130a'],
+  mist: ['#f2d3c4', '#a9b8cf', '#8d9a95'],
 }
 
 export function LookPanel() {
   const s = useApp((st) => st.settings)
   const styleId = useApp((st) => activeDraft(st)?.style ?? st.settings.style)
-  const base = getStyle(styleId).look
+  const base = baseLook(styleId, s)
   const grade = s.grade === 'style' ? base.grade : s.grade
   return (
     <>
@@ -69,7 +76,7 @@ export function LookPanel() {
           className="tag text-signal hover:underline"
           onClick={() => updateSettings({ grade: 'style', grain: 'style', vignette: 'style', letterbox: 'style' })}
         >
-          Reset to the {getStyle(styleId).name} look
+          Reset to the {s.pack === 'style' ? getStyle(styleId).name : getPack(s.pack).name} look
         </button>
       )}
     </>

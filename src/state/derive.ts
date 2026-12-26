@@ -2,18 +2,26 @@
 // the look (style defaults with your overrides), caption options and the audio mix settings.
 
 import type { CaptionOptions } from '../lib/captions/render'
-import { getStyle } from '../lib/edit/presets'
+import { getStyle, type StylePreset } from '../lib/edit/presets'
 import { chooseTransitions } from '../lib/edit/transitions'
-import { applyStack, effectLevel } from '../lib/fx/stack'
+import { applyStack, effectLevel, packFor, type Dress } from '../lib/fx/stack'
 import type { Look } from '../lib/render/compositor'
 import type { EditPlan } from '../lib/types'
 import { captionsFor, type CaptionInputs } from './actions'
 import type { Settings } from './settings'
 import type { Draft } from './store'
 
+export const dressOf = (style: Draft['style'], s: Settings): Dress => ({ style: getStyle(style), pack: s.pack, levels: s.effects })
+
+/** The colour and texture before your own changes: a pack you've picked brings its own, otherwise it's the style's. */
+export function baseLook(style: Draft['style'], s: Settings): StylePreset['look'] {
+  const dress = dressOf(style, s)
+  return s.pack === 'style' ? dress.style.look : { ...dress.style.look, ...packFor(dress).look }
+}
+
 export function lookFor(style: Draft['style'], s: Settings): Look {
-  const preset = getStyle(style)
-  const base = preset.look
+  const dress = dressOf(style, s)
+  const base = baseLook(style, s)
   return {
     grade: s.grade === 'style' ? base.grade : s.grade,
     grain: s.grain === 'style' ? base.grain : s.grain,
@@ -22,10 +30,10 @@ export function lookFor(style: Draft['style'], s: Settings): Look {
     // Turned on by hand, they're drawn whatever the shape.
     letterbox: s.letterbox === 'style' ? base.letterbox && s.aspect === '16:9' : s.letterbox,
     fit: s.framing === 'style' ? (base.fit ?? 'fill') : s.framing,
-    glow: effectLevel(preset, s.effects, 'glow'),
-    leaks: effectLevel(preset, s.effects, 'leaks'),
-    blur: effectLevel(preset, s.effects, 'blur'),
-    tint: s.effectColor,
+    glow: effectLevel(dress, 'glow'),
+    leaks: effectLevel(dress, 'leaks'),
+    blur: effectLevel(dress, 'blur'),
+    tint: s.effectColor ?? packFor(dress).tint ?? null,
   }
 }
 
@@ -43,12 +51,14 @@ export function captionOptionsFor(style: Draft['style'], s: Settings): CaptionOp
 }
 
 export function renderPlan(d: Draft, state: CaptionInputs): EditPlan {
-  const { effects, intensity, transitions } = state.settings
-  const shots = transitions ? chooseTransitions(d.plan, transitions) : d.plan.shots
+  const { intensity, transitions, pack } = state.settings
+  const dress = dressOf(d.style, state.settings)
+  const pool = transitions ?? (pack === 'style' ? null : packFor(dress).transitions)
+  const shots = pool ? chooseTransitions(d.plan, pool) : d.plan.shots
   return {
     ...d.plan,
     captions: captionsFor(d, state),
-    shots: applyStack(shots, { style: getStyle(d.style), levels: effects, intensity }),
+    shots: applyStack(shots, { ...dress, intensity }),
   }
 }
 

@@ -121,13 +121,11 @@ export type TransitionType =
   | 'spin'
   | 'panels'
   | 'push'
-  | 'slices'
-  | 'iris'
   | 'burn'
-  | 'pixels'
-  | 'liquid'
-  | 'shatter'
   | 'luma'
+  | 'stepout'
+  | 'butterflies'
+  | 'crows'
 
 export interface Transition {
   type: TransitionType
@@ -139,12 +137,24 @@ export interface Transition {
 
 /** Visual effects drawn over or around the picture (see fx/catalog.ts). */
 export type VfxId =
-  | 'impact'
   | 'shockwave'
   | 'burst'
   | 'bulge'
-  | 'speedlines'
+  | 'butterflies'
+  | 'wings'
+  | 'crows'
+  | 'petals'
+  | 'halo'
+  | 'eyes'
+  | 'fists'
   | 'aura'
+  | 'outline'
+  | 'clones'
+  | 'gold'
+  | 'shadow'
+  | 'dust'
+  | 'galaxy'
+  | 'inferno'
   | 'spotlight'
   | 'isolate'
   | 'lightning'
@@ -154,8 +164,6 @@ export type VfxId =
   | 'echo'
   | 'flare'
   | 'vhs'
-  | 'halftone'
-  | 'duotone'
   | 'mirror'
 
 /** How playback speed changes across a shot. */
@@ -271,7 +279,8 @@ export type AspectId = '9:16' | '16:9' | '1:1' | '4:5'
 /** Fill: crop to fill the frame. Blur: the whole shot over a blurred copy. Bars: the whole shot on black. */
 export type FitMode = 'fill' | 'blur' | 'bars'
 
-export type Grade = 'none' | 'punch' | 'teal-orange' | 'mono' | 'warm' | 'cold' | 'vintage' | 'neon' | 'bleach'
+export type Grade =
+  'none' | 'punch' | 'teal-orange' | 'mono' | 'warm' | 'cold' | 'vintage' | 'neon' | 'bleach' | 'onyx' | 'dusk' | 'night' | 'ember' | 'mist'
 
 /** How a face looks, 0–1 each: upset, happy, or set and unreadable. */
 export interface Expression {

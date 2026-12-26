@@ -46,8 +46,9 @@ describe('derived render state', () => {
 
   it('scales effects by intensity', () => {
     const p = renderPlan(draft, inputs({}, 0.5))
-    expect(p.shots[0].fx.shake).toBeCloseTo(0.25)
-    expect(renderPlan(draft, inputs({}, 1)).shots[0].fx).toEqual(plan.shots[0].fx)
+    const full = renderPlan(draft, inputs({}, 1))
+    expect(full.shots[0].fx.shake).toBeCloseTo(plan.shots[0].fx.shake)
+    expect(p.shots[0].fx.shake).toBeCloseTo(plan.shots[0].fx.shake / 2)
   })
 
   it('keeps the black and white and the strobe when the intensity changes', () => {

@@ -2,7 +2,8 @@
 // compositor that renders the edit, so what you pick is what you get.
 
 import type { FrameFx } from '../edit/timeline'
-import { loadMatte, matteFrame, type Matte } from '../people/matte'
+import { loadPeople } from '../people/matte'
+import { SubjectTracker, type Subject } from '../people/subject'
 import { Compositor, type LayerInput, type Look } from '../render/compositor'
 import { openStill } from '../render/still'
 import type { TransitionType } from '../types'
@@ -12,8 +13,10 @@ import { NO_VFX } from './levels'
 export const SWATCH_SIZE = { width: 192, height: 144 }
 /** Effects that fire on a hit repeat this often, in seconds. */
 const BEAT = 0.9
+/** Things that arrive with the shot start over this often. */
+const LOOP = 4 * BEAT
 /** The instant a still swatch shows: just after the hit, where every effect is visible. */
-const STILL = 3 * BEAT + 0.09
+const STILL = 2 * BEAT + 0.09
 /** Effects that only show when the picture moves. */
 const NEEDS_MOTION: EffectId[] = ['echo', 'blur']
 
@@ -36,7 +39,7 @@ function sample(id: EffectId, t: number): { fx: FrameFx; look: Look } {
   const beat = Math.exp(-hitAge / 0.16)
   if (id in VFX) {
     const levels = VFX_IDS.map((v) => (v === id ? 1 : 0))
-    return { fx: { ...STEADY, vfx: { levels, hitAge, beat } }, look: LOOK }
+    return { fx: { ...STEADY, vfx: { levels, hitAge, beat, since: t % LOOP, left: 10 } }, look: LOOK }
   }
   if (id in LOOK_FX) return { fx: STEADY, look: { ...LOOK, [id]: 1 } }
   const fx = { ...STEADY }
@@ -73,16 +76,18 @@ export class SwatchPainter {
   private canvas = new OffscreenCanvas(SWATCH_SIZE.width, SWATCH_SIZE.height)
   private compositor = new Compositor(this.canvas)
   private pictures: [OffscreenCanvas, OffscreenCanvas] | null = null
-  private matte: Matte | null = null
+  private subject: Subject | null = null
 
   /** The two pictures to draw on: effects use the first, transitions go from one to the other. */
   async setPictures(first: Blob, second: Blob): Promise<void> {
     const next = await Promise.all([openStill(first), openStill(second)])
     this.pictures = next
-    this.matte = null
+    this.subject = null
     // Without the segmenter the effects that need it show the plain picture.
-    await loadMatte().catch(() => {})
-    if (this.pictures === next) this.matte = matteFrame(next[0])
+    await loadPeople({ pose: true }).catch(() => {})
+    if (this.pictures !== next) return
+    const view = { fit: LOOK.fit, aspect: SWATCH_SIZE.width / SWATCH_SIZE.height }
+    this.subject = new SubjectTracker().track(this.layer(next[0], 'sample'), view, 0, { pose: true })
   }
 
   private layer(source: OffscreenCanvas, key: string, sway = 0): LayerInput {
@@ -98,7 +103,7 @@ export class SwatchPainter {
     for (let at = from; at <= t + 1e-6; at += 1 / 30) {
       const { fx, look } = sample(id, at)
       const a = this.layer(this.pictures[0], id, moving ? 0.16 * Math.sin(at * 3.6) || 1e-4 : 0)
-      this.compositor.setMatte(this.matte)
+      this.compositor.setSubject(this.subject)
       this.compositor.render({ a, b: null, transition: null, fx, look: { ...look, tint }, time: at })
     }
     this.copy(ctx)
@@ -108,7 +113,7 @@ export class SwatchPainter {
   transition(type: TransitionType, ctx: CanvasRenderingContext2D, progress = 0.45) {
     if (!this.pictures) return
     const [a, b] = this.pictures
-    this.compositor.setMatte(null)
+    this.compositor.setSubject(null)
     this.compositor.render({
       a: this.layer(a, 'a'),
       b: this.layer(b, 'b'),

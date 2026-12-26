@@ -322,6 +322,7 @@ export function makeEdit(opts: { remix?: boolean; recut?: boolean } = {}) {
     story: s.settings.story,
     pace: PACE[s.settings.pace],
     hitCuts: s.settings.hitCuts,
+    slowMotion: s.settings.slowMotion,
     collage: s.settings.collage === 'style' ? undefined : s.settings.collage,
     mix: s.settings.mix,
     variety: s.settings.variety,

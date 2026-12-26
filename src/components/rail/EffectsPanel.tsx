@@ -3,20 +3,22 @@
 
 import { useMemo } from 'react'
 import { useSwatches } from '../../hooks/useSwatches'
-import { getStyle, TRANSITION_NAMES, type StylePreset } from '../../lib/edit/presets'
-import { PICKABLE, styleTransitions } from '../../lib/edit/transitions'
-import { EFFECT_COLORS, EFFECT_GROUPS, EFFECT_IDS, EFFECT_PACKS, EFFECTS, packOf, type EffectId } from '../../lib/fx/catalog'
-import { effectLevel } from '../../lib/fx/stack'
+import { TRANSITION_NAMES } from '../../lib/edit/presets'
+import { PICKABLE } from '../../lib/edit/transitions'
+import { EFFECT_COLORS, EFFECT_GROUPS, EFFECT_IDS, EFFECTS, type EffectId } from '../../lib/fx/catalog'
+import { getPack, PACKS } from '../../lib/fx/packs'
+import { effectLevel, type Dress } from '../../lib/fx/stack'
 import type { SwatchPainter } from '../../lib/fx/swatches'
 import type { TransitionType } from '../../lib/types'
-import { choosePack, setEffect, toggleEffect, toggleTransition } from '../../state/effects'
+import { dressOf } from '../../state/derive'
+import { choosePack, ownTransitions, setEffect, toggleEffect, toggleTransition } from '../../state/effects'
 import { activeDraft, updateSettings, useApp } from '../../state/store'
 import { cx } from '../format'
 import { Section, Seg, Slider } from '../ui'
 import { SwatchTile } from './SwatchTile'
 
-function EffectTile({ id, style, painter }: { id: EffectId; style: StylePreset; painter: SwatchPainter | null }) {
-  const level = useApp((s) => effectLevel(style, s.settings.effects, id))
+function EffectTile({ id, dress, painter }: { id: EffectId; dress: Dress; painter: SwatchPainter | null }) {
+  const level = effectLevel(dress, id)
   const tint = useApp((s) => s.settings.effectColor)
   const paint = useMemo(
     () => painter && ((ctx: CanvasRenderingContext2D, t?: number) => painter.effect(id, tint, ctx, t)),
@@ -27,7 +29,7 @@ function EffectTile({ id, style, painter }: { id: EffectId; style: StylePreset; 
       name={EFFECTS[id].name}
       note={EFFECTS[id].note}
       on={level > 0}
-      onToggle={() => toggleEffect(style, id)}
+      onToggle={() => toggleEffect(dress, id)}
       paint={paint}
       amount={{ value: level, onChange: (v) => setEffect(id, v) }}
     />
@@ -38,8 +40,8 @@ function EffectTile({ id, style, painter }: { id: EffectId; style: StylePreset; 
 const RUN = 0.8
 const REST = 0.5
 
-function TransitionTile({ type, style, painter }: { type: TransitionType; style: StylePreset; painter: SwatchPainter | null }) {
-  const on = useApp((s) => (s.settings.transitions ?? styleTransitions(style)).includes(type))
+function TransitionTile({ type, dress, painter }: { type: TransitionType; dress: Dress; painter: SwatchPainter | null }) {
+  const on = useApp((s) => (s.settings.transitions ?? ownTransitions(dress)).includes(type))
   const paint = useMemo(
     () =>
       painter &&
@@ -48,7 +50,7 @@ function TransitionTile({ type, style, painter }: { type: TransitionType; style:
     [painter, type],
   )
   const name = TRANSITION_NAMES[type]
-  return <SwatchTile name={name} note={name} on={on} onToggle={() => toggleTransition(style, type)} paint={paint} />
+  return <SwatchTile name={name} note={name} on={on} onToggle={() => toggleTransition(dress, type)} paint={paint} />
 }
 
 function Colours() {
@@ -85,23 +87,23 @@ function Colours() {
   )
 }
 
-function Transitions({ style, painter }: { style: StylePreset; painter: SwatchPainter | null }) {
+function Transitions({ dress, painter }: { dress: Dress; painter: SwatchPainter | null }) {
   const pool = useApp((s) => s.settings.transitions)
   const mode = pool === null ? 'style' : pool.length ? 'mine' : 'cuts'
   return (
     <Section title="Transitions" note="Pick as many as you like: the edit mixes them where the music leaves room.">
       <Seg
         value={mode}
-        onChange={(m) => updateSettings({ transitions: m === 'style' ? null : m === 'cuts' ? [] : (pool ?? styleTransitions(style)) })}
+        onChange={(m) => updateSettings({ transitions: m === 'style' ? null : m === 'cuts' ? [] : (pool ?? ownTransitions(dress)) })}
         options={[
-          { value: 'style', label: 'Style', title: `What ${style.name} uses` },
+          { value: 'style', label: 'Pack', title: 'The ones that go with the look' },
           { value: 'mine', label: 'Mine', title: 'Only the ones ticked below' },
           { value: 'cuts', label: 'Hard cuts', title: 'No transitions at all' },
         ]}
       />
       <div className="swatches">
         {PICKABLE.map((t) => (
-          <TransitionTile key={t} type={t} style={style} painter={painter} />
+          <TransitionTile key={t} type={t} dress={dress} painter={painter} />
         ))}
       </div>
     </Section>
@@ -110,29 +112,40 @@ function Transitions({ style, painter }: { style: StylePreset; painter: SwatchPa
 
 export function EffectsPanel() {
   const styleId = useApp((s) => activeDraft(s)?.style ?? s.settings.style)
-  const style = getStyle(styleId)
-  const levels = useApp((s) => s.settings.effects)
+  const settings = useApp((s) => s.settings)
+  const dress = useMemo(() => dressOf(styleId, settings), [styleId, settings])
+  const changed = Object.keys(settings.effects).length > 0 || settings.transitions !== null
   const intensity = useApp((s) => s.settings.intensity)
   const painter = useSwatches()
-  const pack = packOf(levels)
-  const count = EFFECT_IDS.filter((id) => effectLevel(style, levels, id) > 0).length
+  const count = EFFECT_IDS.filter((id) => effectLevel(dress, id) > 0).length
 
   return (
     <>
-      <Section title="Packs" aside={<span className="tag">{count ? `${count} on` : 'None on'}</span>}>
+      <Section
+        title="Packs"
+        note="Effects, colour and transitions that belong together. Each big moment gets a different idea."
+        aside={<span className="tag">{count ? `${count} on` : 'None on'}</span>}
+      >
         <div className="grid grid-cols-2 gap-1.5">
-          {EFFECT_PACKS.map((p) => (
-            <button
-              key={p.id}
-              className={cx('mix-preset px-2.5 py-2 text-left', pack?.id === p.id && 'mix-preset-on')}
-              aria-pressed={pack?.id === p.id}
-              onClick={() => choosePack(p.id)}
-            >
-              <span className="block text-[0.78rem] font-semibold">{p.id === 'style' ? style.name : p.name}</span>
-              <span className="block text-[0.66rem] leading-tight opacity-70">{p.note}</span>
-            </button>
-          ))}
+          {[{ id: 'style' as const, name: 'Auto', note: `${getPack(dress.style.pack).name}, to suit ${dress.style.name}` }, ...PACKS].map(
+            (p) => (
+              <button
+                key={p.id}
+                className={cx('mix-preset px-2.5 py-2 text-left', settings.pack === p.id && 'mix-preset-on')}
+                aria-pressed={settings.pack === p.id}
+                onClick={() => choosePack(p.id)}
+              >
+                <span className="block text-[0.78rem] font-semibold">{p.name}</span>
+                <span className="block text-[0.66rem] leading-tight opacity-70">{p.note}</span>
+              </button>
+            ),
+          )}
         </div>
+        {changed && (
+          <button className="btn btn-sm" onClick={() => updateSettings({ effects: {}, transitions: null })}>
+            Undo my changes to it
+          </button>
+        )}
         <Slider
           label="Strength"
           hint="Turns every effect up or down together"
@@ -148,12 +161,12 @@ export function EffectsPanel() {
         <Section key={g.id} title={g.name} note={g.note}>
           <div className="swatches">
             {EFFECT_IDS.filter((id) => EFFECTS[id].group === g.id).map((id) => (
-              <EffectTile key={id} id={id} style={style} painter={painter} />
+              <EffectTile key={id} id={id} dress={dress} painter={painter} />
             ))}
           </div>
         </Section>
       ))}
-      <Transitions style={style} painter={painter} />
+      <Transitions dress={dress} painter={painter} />
     </>
   )
 }

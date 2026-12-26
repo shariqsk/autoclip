@@ -117,8 +117,8 @@ const REASONS: Record<Mood, string> = {
 /** How a mood plays, where the style's own speed for that part of the arc doesn't suit it. */
 export function moodSpeed(slot: Slot): SpeedRamp | null {
   if (slot.role === 'hero' || !slot.mood) return null
-  if (slot.mood === 'low') return { kind: 'constant', speed: 0.55 }
-  if (slot.mood === 'aura') return { kind: 'constant', speed: 0.5 }
+  if (slot.mood === 'low') return { kind: 'constant', speed: 0.75 }
+  if (slot.mood === 'aura') return { kind: 'constant', speed: 0.7 }
   if (slot.mood === 'triumph' && slot.role !== 'intro') return { kind: 'constant', speed: 0.8 }
   return null
 }

@@ -3,6 +3,7 @@
 
 import { CAPTION_STYLES } from '../captions/render'
 import { VFX, VFX_IDS } from '../fx/catalog'
+import { getPack } from '../fx/packs'
 import { GRADES } from '../render/compositor'
 import type { StylePreset } from './presets'
 
@@ -28,7 +29,8 @@ export function styleFeatures(p: StylePreset): string[] {
   if (transitions.includes('whip')) out.push('Whip pans')
   if (p.fx.shake >= 0.5) out.push('Hard shakes')
   if (p.fx.rgb >= 0.4) out.push('RGB split')
-  for (const id of VFX_IDS) if ((p.vfx?.[id] ?? 0) >= 0.4) out.push(VFX[id].name)
+  const { drop } = getPack(p.pack)
+  for (const id of VFX_IDS) if ((drop[id] ?? 0) >= 0.6) out.push(VFX[id].name)
   if (p.look.letterbox) out.push('Cinema bars')
   if (p.look.fit === 'bars') out.push('Whole shot on black')
   out.push(`${GRADES[p.look.grade].name} grade`)

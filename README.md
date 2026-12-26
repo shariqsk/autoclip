@@ -62,7 +62,7 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 
 **Hearing the song**
 
-- **Tempo and beats:** autocorrelation with harmonic summing, a constant-tempo grid fit for music played to a click (most edit music), dynamic-programming beat tracking for music that isn't, an off-beat correction and downbeat detection.
+- **Tempo and beats:** autocorrelation with harmonic summing, a constant-tempo grid fit for music played to a click (most edit music), dynamic-programming beat tracking for music that isn't, and an off-beat correction. Bar lines are found in 4/4 and 3/4, from the harmony, the bass and the backbeat. Tested on house, phonk, drill, drum and bass, hardstyle, a waltz, live rock with a drifting drummer, orchestral build-ups and more.
 - **Sections and drops:** bar-level timbre and harmony features feed a novelty curve; sections are rated by loudness and bass weight, and each drop is landed on the downbeat with the biggest jump. Songs with no clear drop use their biggest lift.
 - **The right 15, 30, 45 or 60 seconds:** short edits open a few bars before the biggest drop and end on a bar line. Drag the box on the waveform to cut a different part, or mark the drop yourself (**Drop is here** on the tape) when the detection's wrong.
 
@@ -73,26 +73,51 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 - The point of action is tracked through each clip, so vertical edits reframe to follow it.
 - Mark a clip as **Hero** to save it for the drop, or **Bench** it.
 
-**Six styles**
+**Eleven styles**
 
-| Style         | For                           | Feel                                                                    |
-| ------------- | ----------------------------- | ----------------------------------------------------------------------- |
-| **Aura**      | UFC, boxing, tributes         | Black-and-white walkout, colour slamming in on a freeze-framed knockout |
-| **Phonk**     | Aggressive sports, cars, gym  | Cowbell cuts, RGB splits, hard shakes, all in black and white           |
-| **Velocity**  | Skate, dance, cars            | Speed ramps that slow on the hit and rip back up                        |
-| **Cinematic** | Trailers, retirements, travel | Letterbox, slow pushes, a hero shot that breathes                       |
-| **Smooth**    | Vlogs, travel, products       | Whip pans and an easy rhythm                                            |
-| **Throwback** | Recaps, friends, old footage  | Film grain and warm fades                                               |
+| Style         | For                                                     | Feel                                                               |
+| ------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
+| **Aura**      | Highlight reels, tributes, sports, anything with a peak | A black-and-white intro, then colour slams in on the big moment    |
+| **Anime**     | Fights, knockouts, anything that lands hard             | Impact frames, speed lines and shockwaves on every big hit         |
+| **Villain**   | Menacing walkouts, rivals, cold finishes                | Slow, dark and smoky, then the drop turns everything red           |
+| **Rush**      | Highlight mixtapes, sports, anything fast               | Rapid cuts, motion blur and big stacked lyrics                     |
+| **Phonk**     | Aggressive sports edits, cars, gym                      | Cowbell cuts, RGB splits and hard shakes, all in black and white   |
+| **Velocity**  | Skate, dance, cars, anything with motion                | Speed ramps that slow on the hit and rip back up                   |
+| **Cinematic** | Trailers, retirement tributes, travel films             | Letterbox, slow pushes and a hero shot that breathes               |
+| **Lyric**     | Song edits, tributes, emotional moments                 | Light leaks, glow and the lyrics written in, word by word          |
+| **Spotlight** | Intros, walkouts, one person in the spotlight           | Dark and washed out, the whole shot on black, the name behind them |
+| **Smooth**    | Travel, vlogs, day-in-the-life, product reels           | Opens on a collage, then whip pans and an easy rhythm              |
+| **Throwback** | Recaps, friends, old footage, birthdays                 | Film grain, warm fades, memories cut slow                          |
+
+**Stories.** An edit can be about something. Pick one in the **Story** tab, or leave it on **Auto** and AutoClip goes with the one your footage and song tell best:
+
+- **Highlights:** the build, the biggest moment, then non-stop action.
+- **Comeback:** beaten and in black and white until the drop, then fighting back in full colour.
+- **Downfall:** on top of the world, until the drop takes it away and the colour drains.
+- **Aura:** still, cold stares and poses, cut against bursts of fighting.
+- **The rise:** from the quiet work to the top, with the colour coming in on the way.
+
+Every shot gets a mood, read from movement, light, shot types and the expressions on people's faces (all on your device), and the quiet ones are held long enough to land.
+
+**Effects.** 28 of them, each sampled live on your own footage in the **Effects** tab. Tap to add or remove one, slide to set how much, or start from a pack (Aura farm, Anime, Storm, Villain, Old tape, Comic) and change what you like. Nothing you do there moves a cut.
+
+- **On the hits:** impact frames, shockwave, zoom burst, lens punch, speed lines, beat punch, camera shake, RGB split, white flash, strobe.
+- **On the person:** an aura burning around them, a spotlight, colour pop. They're cut out of every frame on your device.
+- **In the air:** lightning, embers, smoke, rain.
+- **Light and motion:** ghost trails, anamorphic flare, glow, light leaks, motion blur, slow push.
+- **Whole screen:** VHS, comic, blood red (or any colour), mirror, black-and-white intro.
+
+**Transitions.** Flash, zoom punch, whip pan, spin, push, glitch, slices, shatter, film burn, liquid, shadow wipe, iris, pixelate, crossfade and dip to black. Let the style choose, tick the ones you want, or go with hard cuts only.
 
 **Start to end.** The edit moves through your footage the way it was shot: clip by clip in the order they sit in the bin, and forward through each one, with the strongest moment nearby saved for the drop. A moment is never shown twice while there's fresh footage, and a shot never stops just short of the action it was building to. Prefer the biggest moments on the biggest hits, wherever they come from? Switch **Flow** to **Best on the hits**.
 
 **Shares.** With more than one clip in the bin, each gets a slider for how much of the edit comes from it. Leave them alone and the edit is split by how much footage each clip has.
 
-**Pace.** Every style has a shortest shot it will ever cut, so a fast song doesn't turn a calm style into rapid cuts. **Cuts** in the Format tab holds every shot longer or cuts more often.
+**Pace.** Every style has a shortest shot it will ever cut, so a fast song doesn't turn a calm style into rapid cuts. **Pace** in the Story tab holds every shot longer or cuts more often.
 
 **Cut on hits.** Strums, stabs and fills between the beats get their own cuts (on by default), a run at most every few bars, so a three-strum riff lands three cuts without every beat becoming one.
 
-**Learn a style from your edits.** Drop in edits you love (or paste TikTok, YouTube or Instagram links in the desktop app). AutoClip watches each one frame by frame and listens to its music, lines every cut up with the beat, and learns the pacing, how the build tightens, what happens on the drop (a hero shot, a freeze-frame, a flash), how it cuts after, the effects and the look. It shows what it learned in plain words and saves it as a style of your own, next to the built-in six. Teach it more edits any time. Three to ten edits in one vibe work best.
+**Learn a style from your edits.** Drop in edits you love (or paste TikTok, YouTube or Instagram links in the desktop app). AutoClip watches each one frame by frame and listens to its music, lines every cut up with the beat, and learns the pacing, how the build tightens, what happens on the drop (a hero shot, a freeze-frame, a flash), how it cuts after, the effects and the look. It shows what it learned in plain words and saves it as a style of your own, next to the built-in ones. Teach it more edits any time. Three to ten edits in one vibe work best.
 
 <p align="center"><img src="docs/learn.jpg" width="80%" alt="Learning a style from three edits: each edit's rhythm, and what was learned in plain words" /></p>
 
@@ -104,7 +129,7 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 
 **Takes, not drafts.** Every cut is kept as a numbered take. **Remix** shoots a new one (shots you've locked stay put), **C** flips back to the last take to compare, and you can star, rename and duplicate. Changing the style or length re-cuts the current take unless you've starred or edited it.
 
-**Director mode** (one button, hidden until you want it) opens the tape up: zoom, drag any cut (it snaps to the beat; hold Alt to move freely), and an inspector for every shot: swap the clip, slide the in-point along the clip's action line, re-pick the next-best moment, speed (1×, slow, ramp, freeze), the transition in, and every effect. Split, lock, remove, undo and redo.
+**Director mode** (one button, hidden until you want it) opens the tape up: zoom, drag any cut (it snaps to the beat; hold Alt to move freely), and an inspector for every shot: swap the clip, slide the in-point along the clip's action line, re-pick the next-best moment, speed (1×, slow, ramp, freeze), the transition in, and every effect on it. Split, lock, remove, undo and redo.
 
 **Text**
 
@@ -120,7 +145,7 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 - Synthesized whooshes on whip and zoom transitions and a sub hit with a reverse swell on every drop.
 - Optionally the clips' own sound under the drop, following the speed ramps.
 
-**Look:** eight grades (natural, punchy, teal and orange, black and white, golden hour, ice, faded film, neon), effect intensity, grain, vignette and letterbox. Every effect is rendered on the GPU by one WebGL shader shared by the preview and the export, so what you see is what you get.
+**Look:** nine grades (natural, punchy, teal and orange, black and white, golden hour, ice, faded film, neon, bleach), film grain, vignette and letterbox. Every effect is rendered on the GPU by one WebGL shader shared by the preview and the export, so what you see is what you get.
 
 **Export:** one-click presets for TikTok/Reels/Shorts, YouTube, Instagram feed and a 4K60 master, or set resolution (up to 4K), frame rate (24/30/60) and quality by hand. H.264 + AAC MP4, encoded in a few seconds on your hardware. Captions as `.srt` and the soundtrack as `.wav` too.
 
@@ -190,7 +215,7 @@ Releases are automated: push a tag like `v1.0.0` and GitHub Actions builds the W
 ```
  song ─► decode ─► 22 kHz mono ─► worker: STFT → onset / kick / snare flux → tempo → beat grid
                                           → downbeats → bar features → novelty → sections → drops
- clips ─► 2 workers: WebCodecs frames (96 px, ~5/s) → motion · impact · sharpness · brightness
+ clips ─► workers: WebCodecs frames   (96 px, ~5/s) → motion · impact · sharpness · brightness
                      + clip audio loudness → interest curve, scenes (cuts), action focus, posters
                                 │
                     window: the best 15–60 s around the biggest drop
@@ -213,7 +238,7 @@ electron/search.mjs         finding footage and songs by name
 electron/links.mjs          downloading them, and anything pasted as a link
 src/
 ├── App.tsx                 picks the layout's shell, mounts the dialogs
-├── components/             sound, footage, stage, takes, rail (style, format, look, text, voice, sound), tape, dialogs
+├── components/             sound, footage, stage, takes, rail (style, story, effects, clips, frame, look, text, sound), tape, dialogs
 │   └── shell/              the four layouts (Deck, Studio, Flyer, Glass), start screens, look picker, beat pulse
 ├── state/                  store, actions, derived render state, settings, autosave, playhead
 ├── styles/                 colourways, the shared control kit, one stylesheet per layout
@@ -222,9 +247,10 @@ src/
     ├── audio/              FFT, features, tempo and beats, structure and drops, mix, WAV
     ├── video/              frame metrics, cut detection, clip analysis, moments
     ├── learn/              reading reference edits and learning a style from them
-    ├── people/             finding faces, grouping them into people, where the cast is on screen
+    ├── people/             finding faces and reading their expressions, grouping them into people, where the cast is on screen
     ├── content/            reading shot types (big moments, action, b-roll…) with CLIP
-    ├── edit/               styles, window, arc planner (slots), footage matching, plan, speed ramps, timeline, hand edits
+    ├── edit/               styles, window, arc planner (slots), stories and moods, footage matching, transitions, plan, speed ramps, timeline, hand edits
+    ├── fx/                 the effect catalogue, packs, and how strong each one is at any instant
     ├── render/             WebGL shader and compositor, live preview, MP4 export
     ├── captions/           parsing (SRT/LRC/words), six animated styles, nameplate
     ├── ml/                 model list and worker clients
@@ -237,7 +263,8 @@ src/
 - **Onset latency is compensated.** Spectral flux peaks a little after an attack enters the analysis window; beat times are shifted back by the measured amount.
 - **Impact over motion.** The drop's shot is scored on how much the action jumps at the hit compared with the second before it, so a landed punch beats a clip that's busy all the way through.
 - **Flashes aren't cuts.** A cut has to stay changed; a frame that jumps away and comes straight back is a flash.
-- **One shader, two pipelines.** The live preview feeds `<video>` frames and the exporter feeds WebCodecs frames into the same WebGL2 compositor, so effects match exactly. Decoders open on a shot's first frame and close after its last, so memory stays flat.
+- **One shader, two pipelines.** The live preview feeds `<video>` frames and the exporter feeds WebCodecs frames into the same WebGL2 compositor, so effects match exactly. Decoders open just before a shot's first frame and close after its last, so cuts don't wait and memory stays flat.
+- **Effects are paint, not edits.** The plan keeps only what the style and your hand edits decided. Effects and picked transitions go on when a frame is drawn, and frames without any use a shader with none of that code in it.
 - **Lazy everything.** The encoder, Whisper and Kokoro load only when used; the main bundle is about 400 kB.
 
 ## Browser support
@@ -250,13 +277,13 @@ AutoClip stands on open models and open-source software.
 
 **Models** (downloaded on first use, then cached; they run on your device)
 
-| Model                                                                                                                    | By                              | Used for                            | License            |
-| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------- | ----------------------------------- | ------------------ |
-| [Whisper](https://github.com/openai/whisper) (Tiny, Base, Small, with word timestamps)                                   | OpenAI                          | Lyric captions                      | MIT                |
-| [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)                                                                  | hexgrad                         | The announcer voice                 | Apache 2.0         |
-| [ONNX conversions](https://huggingface.co/onnx-community)                                                                | Hugging Face onnx-community     | Browser-ready versions of the above | Same as each model |
-| [CLIP ViT-B/32](https://github.com/openai/CLIP) (8-bit image encoder)                                                    | OpenAI                          | Reading shot types for the mix      | MIT                |
-| [SSD MobileNet v1, 68-point landmarks and face recognition](https://github.com/vladmandic/face-api) (ships with the app) | Vincent Mühler, Vladimir Mandic | Finding and recognizing the cast    | MIT                |
+| Model                                                                                                                                 | By                              | Used for                            | License            |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------- | ------------------ |
+| [Whisper](https://github.com/openai/whisper) (Tiny, Base, Small, with word timestamps)                                                | OpenAI                          | Lyric captions                      | MIT                |
+| [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)                                                                               | hexgrad                         | The announcer voice                 | Apache 2.0         |
+| [ONNX conversions](https://huggingface.co/onnx-community)                                                                             | Hugging Face onnx-community     | Browser-ready versions of the above | Same as each model |
+| [CLIP ViT-B/32](https://github.com/openai/CLIP) (8-bit image encoder)                                                                 | OpenAI                          | Reading shot types for the mix      | MIT                |
+| [SSD MobileNet v1, 68-point landmarks, face recognition and expressions](https://github.com/vladmandic/face-api) (ships with the app) | Vincent Mühler, Vladimir Mandic | Finding the cast, reading moods     | MIT                |
 
 **Software:** [Mediabunny](https://mediabunny.dev) (MPL 2.0) for WebCodecs decoding and MP4 muxing, [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0), [kokoro-js](https://github.com/hexgrad/kokoro) (Apache 2.0), [ONNX Runtime Web](https://onnxruntime.ai) (MIT), [face-api](https://github.com/vladmandic/face-api) and TensorFlow.js (MIT, Apache 2.0), React, Vite, Tailwind CSS, [Lucide](https://lucide.dev) (ISC) and [Electron](https://www.electronjs.org) (MIT).
 

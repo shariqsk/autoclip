@@ -140,7 +140,10 @@ const POSITION = 0
 
 interface Program {
   handle: WebGLProgram
+  shaders: WebGLShader[]
   uniforms: Map<string, WebGLUniformLocation | null>
+  /** Built, checked and ready to draw with. */
+  finished: boolean
 }
 
 export class Compositor {
@@ -158,7 +161,16 @@ export class Compositor {
   private hasMatte = false
   private last: { key?: string; time: number } | null = null
 
-  constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
+  /** Set when a frame had to be drawn without its effects because their shader is still being built. */
+  unfinished = false
+  private patient: boolean
+  private parallel: { COMPLETION_STATUS_KHR: number } | null
+
+  /**
+   * `patient` waits for the effects shader whenever a frame needs it. The preview would rather keep
+   * moving: it draws without effects until the driver is done.
+   */
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, { patient = true } = {}) {
     this.canvas = canvas
     const gl = canvas.getContext('webgl2', {
       preserveDrawingBuffer: true,
@@ -168,9 +180,11 @@ export class Compositor {
     }) as WebGL2RenderingContext | null
     if (!gl) throw new Error('WebGL2 is not available in this browser.')
     this.gl = gl
+    this.patient = patient
+    this.parallel = gl.getExtension('KHR_parallel_shader_compile')
     this.plain = this.link(fragment(false))
     this.full = this.link(fragment(true))
-    this.program = this.full
+    this.program = this.plain
 
     const buf = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
@@ -189,15 +203,18 @@ export class Compositor {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]))
       return tex
     })
-    for (const program of [this.plain, this.full]) {
-      this.use(program)
-      SAMPLERS.forEach((name, unit) => gl.uniform1i(this.u(name), unit))
-    }
+    this.use(this.plain)
+  }
+
+  /** Whether the effects shader is built. Asking doesn't hold anything up. */
+  get ready(): boolean {
+    const { handle, finished } = this.full
+    return finished || !this.parallel || !!this.gl.getProgramParameter(handle, this.parallel.COMPLETION_STATUS_KHR)
   }
 
   /**
-   * Have the driver finish building the effects shader, which it otherwise leaves until the first frame
-   * that needs it: usually the drop, the worst moment to drop frames. Draws nothing.
+   * Draw once, unseen, with the effects shader. Some drivers leave the last of the work until its first
+   * frame, which is usually the drop: the worst moment to stall.
    */
   warmUp() {
     const gl = this.gl
@@ -209,26 +226,39 @@ export class Compositor {
   }
 
   private use(program: Program) {
+    const gl = this.gl
+    const first = !program.finished
+    if (first) this.finish(program)
     this.program = program
-    this.gl.useProgram(program.handle)
+    gl.useProgram(program.handle)
+    if (first) SAMPLERS.forEach((name, unit) => gl.uniform1i(this.u(name), unit))
   }
 
+  /** Start building a program. Nothing here waits for the driver. */
   private link(source: string): Program {
     const gl = this.gl
     const compile = (type: number, src: string) => {
-      const s = gl.createShader(type)!
-      gl.shaderSource(s, src)
-      gl.compileShader(s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`Shader error: ${gl.getShaderInfoLog(s)}`)
-      return s
+      const shader = gl.createShader(type)!
+      gl.shaderSource(shader, src)
+      gl.compileShader(shader)
+      return shader
     }
-    const p = gl.createProgram()!
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, VERTEX))
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, source))
-    gl.bindAttribLocation(p, POSITION, 'aPos')
-    gl.linkProgram(p)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Shader link error: ${gl.getProgramInfoLog(p)}`)
-    return { handle: p, uniforms: new Map() }
+    const shaders = [compile(gl.VERTEX_SHADER, VERTEX), compile(gl.FRAGMENT_SHADER, source)]
+    const handle = gl.createProgram()!
+    for (const shader of shaders) gl.attachShader(handle, shader)
+    gl.bindAttribLocation(handle, POSITION, 'aPos')
+    gl.linkProgram(handle)
+    return { handle, shaders, uniforms: new Map(), finished: false }
+  }
+
+  private finish(program: Program) {
+    const gl = this.gl
+    if (!gl.getProgramParameter(program.handle, gl.LINK_STATUS)) {
+      const log = program.shaders.map((shader) => gl.getShaderInfoLog(shader)).join('') || gl.getProgramInfoLog(program.handle)
+      throw new Error(`Shader error: ${log}`)
+    }
+    for (const shader of program.shaders) gl.deleteShader(shader)
+    program.finished = true
   }
 
   private u(name: string): WebGLUniformLocation | null {
@@ -283,7 +313,9 @@ export class Compositor {
     const gl = this.gl
     const { width, height } = this.canvas
     gl.viewport(0, 0, width, height)
-    this.use(input.transition || input.fx.vfx.levels.some((v) => v > 0) ? this.full : this.plain)
+    const dressed = !!input.transition || input.fx.vfx.levels.some((v) => v > 0)
+    this.unfinished = dressed && !this.patient && !this.ready
+    this.use(dressed && !this.unfinished ? this.full : this.plain)
     gl.uniform2f(this.u('uOut'), width, height)
 
     const setLayer = (unit: number, layer: LayerInput | null, suffix: 'A' | 'B') => {

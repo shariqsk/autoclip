@@ -61,7 +61,7 @@ export class PreviewEngine {
 
   constructor(canvas: HTMLCanvasElement, audioContext: AudioContext) {
     this.canvas = canvas
-    this.compositor = new Compositor(canvas)
+    this.compositor = new Compositor(canvas, { patient: false })
     this.captionCanvas = new OffscreenCanvas(canvas.width, canvas.height)
     this.captionCtx = this.captionCanvas.getContext('2d')!
     this.behindCanvas = new OffscreenCanvas(canvas.width, canvas.height)
@@ -112,11 +112,6 @@ export class PreviewEngine {
       }
     }
     if (this.offset > this.duration) this.offset = 0
-    if (!this.warm) {
-      this.warm = true
-      // After the first frame is up, so it doesn't hold that back.
-      setTimeout(() => this.compositor.warmUp(), 200)
-    }
     // Effects and text that work around the person need the segmenter: start loading it now, so it's
     // ready when they come up.
     if (shotsNeedMatte(project.plan.shots) || (project.captions?.titleBehind && project.plan.captions.some((l) => l.title)))
@@ -310,8 +305,12 @@ export class PreviewEngine {
     const cutOut = !!a && !state.transition && (behind || needsMatte(state.fx.vfx))
     this.compositor.setMatte(cutOut ? matteFrame(a.source) : null)
     this.compositor.render({ a, b, transition: state.transition, fx: state.fx, look: project.look, time: t })
-    this.dirty = false
-    if (this.captures.length && a) {
+    this.dirty = this.compositor.unfinished
+    if (!this.warm && this.compositor.ready) {
+      this.warm = true
+      this.compositor.warmUp()
+    }
+    if (this.captures.length && a && !this.compositor.unfinished) {
       const shot = this.snapshot()
       for (const resolve of this.captures.splice(0)) resolve(shot)
     }

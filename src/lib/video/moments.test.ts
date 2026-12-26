@@ -65,4 +65,15 @@ describe('moments', () => {
     expect(s.cuts).toEqual([1])
     expect(s.interest[10]).toBeCloseTo(a.interest[60])
   })
+
+  it('looks only in the parts of a long clip that were watched', () => {
+    const long = clip([
+      [12, 0.9, 1],
+      [40, 0.7, 1.5],
+    ])
+    long.watched = [[30, 50]]
+    expect(findMoments(long).map((x) => Math.round(x.peak))).toEqual([40])
+    // Anything can be cut out by hand, watched or not.
+    expect(sliceAnalysis(long, 10, 15).watched).toBeUndefined()
+  })
 })

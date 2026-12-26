@@ -4,7 +4,7 @@
 // inspector for any shot or caption.
 
 import { ChevronDown, ChevronUp, Crosshair, Lock, Minus, Plus, Redo2, Undo2, X, Zap } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { rollCut, snapToBeat } from '../../lib/edit/ops'
 import type { EditPlan, ShotPhase } from '../../lib/types'
 import { useRenderProject } from '../../hooks/useRenderProject'
@@ -38,6 +38,23 @@ function Waveform({ plan, width }: { plan: EditPlan; width: number }) {
   )
 }
 
+/** Moves on every frame, so it's kept apart from the rest of the tape, which only changes with the edit. */
+function Playhead({ pxPerSec, follow, scrollRef }: { pxPerSec: number; follow: boolean; scrollRef: RefObject<HTMLDivElement | null> }) {
+  const { time, playing } = usePlayhead(1 / 60)
+  const left = time * pxPerSec
+  // Keep it in view while playing, when zoomed in.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !follow || !playing) return
+    if (left < el.scrollLeft + 40 || left > el.scrollLeft + el.clientWidth - 80) el.scrollLeft = left - el.clientWidth * 0.25
+  }, [left, follow, playing, scrollRef])
+  return (
+    <div className="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-ink" style={{ left }}>
+      <div className="absolute -top-px -left-[3px] h-2 w-[7px] bg-ink" />
+    </div>
+  )
+}
+
 export function Tape({ className }: { className?: string }) {
   const { draft, plan: rendered } = useRenderProject()
   const director = useApp((s) => s.director)
@@ -46,7 +63,6 @@ export function Tape({ className }: { className?: string }) {
   const selected = useApp((s) => s.selectedShotId)
   const selectedCaption = useApp((s) => s.selectedCaptionId)
   const dropOverride = useApp((s) => s.dropOverride)
-  const { time } = usePlayhead(1 / 60)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [viewW, setViewW] = useState(800)
   const [zoom, setZoom] = useState(2)
@@ -102,14 +118,6 @@ export function Tape({ className }: { className?: string }) {
     // Only on selection or zoom changes, not on every plan edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, director, pxPerSec])
-
-  // Keep the playhead in view while playing, when zoomed in.
-  useEffect(() => {
-    const el = scrollRef.current
-    if (!el || !director || !playhead.playing) return
-    const px = x(time)
-    if (px < el.scrollLeft + 40 || px > el.scrollLeft + el.clientWidth - 80) el.scrollLeft = px - el.clientWidth * 0.25
-  })
 
   if (!plan) return null
 
@@ -320,9 +328,7 @@ export function Tape({ className }: { className?: string }) {
             )}
 
             {/* Playhead */}
-            <div className="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-ink" style={{ left: x(time) }}>
-              <div className="absolute -top-px -left-[3px] h-2 w-[7px] bg-ink" />
-            </div>
+            <Playhead pxPerSec={pxPerSec} follow={director} scrollRef={scrollRef} />
           </div>
         </div>
         {director && (

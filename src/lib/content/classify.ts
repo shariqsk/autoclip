@@ -3,6 +3,7 @@
 // Pure functions, shared by the worker and the tests.
 
 import type { ClipAnalysis, ClipContent, ContentKind } from '../types'
+import { rangeSeconds, type Range } from '../video/watched'
 
 export const CONTENT_KINDS: ContentKind[] = ['finish', 'action', 'broll', 'celebrate', 'talk', 'text']
 
@@ -43,16 +44,19 @@ const MAX_LOOKS = 300
 
 /**
  * When to look at a clip: every scene once, in its middle, and long scenes every couple of seconds.
- * A shot doesn't change type between two cuts, so more looks than that only cost time.
+ * A shot doesn't change type between two cuts, so more looks than that only cost time. Only the given
+ * ranges of the clip are looked at.
  */
-export function contentTimes(duration: number, cuts: number[]): { step: number; times: number[] } {
-  const step = Math.max(LOOK_EVERY, Math.round((duration / MAX_LOOKS) * 10) / 10)
-  const bounds = [0, ...cuts.filter((c) => c > 0 && c < duration), duration]
+export function contentTimes(ranges: Range[], cuts: number[]): { step: number; times: number[] } {
+  const step = Math.max(LOOK_EVERY, Math.round((rangeSeconds(ranges) / MAX_LOOKS) * 10) / 10)
   const times: number[] = []
-  for (let i = 0; i < bounds.length - 1; i++) {
-    const length = bounds[i + 1] - bounds[i]
-    const looks = Math.max(1, Math.round(length / step))
-    for (let k = 0; k < looks; k++) times.push(Math.round((bounds[i] + (length * (k + 0.5)) / looks) * 1000) / 1000)
+  for (const [start, end] of ranges) {
+    const bounds = [start, ...cuts.filter((c) => c > start && c < end), end]
+    for (let i = 0; i < bounds.length - 1; i++) {
+      const length = bounds[i + 1] - bounds[i]
+      const looks = Math.max(1, Math.round(length / step))
+      for (let k = 0; k < looks; k++) times.push(Math.round((bounds[i] + (length * (k + 0.5)) / looks) * 1000) / 1000)
+    }
   }
   return { step, times }
 }

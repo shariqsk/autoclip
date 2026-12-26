@@ -120,16 +120,16 @@ export function percentileNormalize(xs: number[], lo = 0.05, hi = 0.97): number[
 
 /** A moving average. `starts` (sample indices where a new scene begins) keep it from crossing cuts. */
 export function smoothSeries(xs: number[], radius: number, starts: number[] = []): number[] {
+  const edges = [...starts].sort((a, b) => a - b)
+  let from = 0
+  let next = 0
   return xs.map((_, i) => {
+    while (next < edges.length && edges[next] <= i) from = edges[next++]
+    const lo = Math.max(from, i - radius)
+    const hi = Math.min(xs.length, i + radius + 1, edges[next] ?? Infinity)
     let s = 0
-    let n = 0
-    const lo = Math.max(0, i - radius, ...starts.filter((k) => k <= i))
-    const hi = Math.min(xs.length - 1, i + radius, ...starts.filter((k) => k > i).map((k) => k - 1))
-    for (let j = lo; j <= hi; j++) {
-      s += xs[j]
-      n++
-    }
-    return s / n
+    for (let j = lo; j < hi; j++) s += xs[j]
+    return s / (hi - lo)
   })
 }
 

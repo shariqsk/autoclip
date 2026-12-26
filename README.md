@@ -69,6 +69,7 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 **Watching the footage**
 
 - Every clip is decoded a few frames a second with WebCodecs and scored for motion, sudden impact, sharpness, brightness and the loudness of its own soundtrack (crowd roars and commentators count).
+- **Long videos:** an hour of fights or a whole game works like any other clip. AutoClip skims all of it first (how much the picture changes, read from the file without decoding it, and where the crowd gets loud), then watches only the best five minutes or so closely. Every pick, face and shot type comes from those parts, with a few quiet stretches kept for the intro.
 - Clips that are already edits are split into scenes; flashes on a punch aren't mistaken for cuts.
 - The point of action is tracked through each clip, so vertical edits reframe to follow it.
 - Mark a clip as **Hero** to save it for the drop, or **Bench** it.
@@ -230,6 +231,7 @@ Releases are automated: push a tag like `v1.0.0` and GitHub Actions builds the W
 ```
  song ─► decode ─► 22 kHz mono ─► worker: STFT → onset / kick / snare flux → tempo → beat grid
                                           → downbeats → bar features → novelty → sections → drops
+ long clips ─► scout: bytes per second + loudness → the stretches worth decoding
  clips ─► workers: WebCodecs frames   (96 px, ~5/s) → motion · impact · sharpness · brightness
                      + clip audio loudness → interest curve, scenes (cuts), action focus, posters
                                 │

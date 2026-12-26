@@ -5,6 +5,7 @@ import { Ban, Check, Combine, Star, Users } from 'lucide-react'
 import { useState } from 'react'
 import type { Person } from '../../lib/types'
 import { findPeopleInFootage, mergePeople, renamePerson, setRole, unscannedClips } from '../../state/people'
+import { usePlayhead } from '../../state/playhead'
 import { useApp } from '../../state/store'
 import { cx } from '../format'
 import { Progress } from '../ui'
@@ -76,6 +77,7 @@ function PersonCard({ p, picking, picked, onPick }: { p: Person; picking: boolea
 export function CastPanel() {
   const people = useApp((s) => s.people)
   const scan = useApp((s) => s.peopleScan)
+  const { playing } = usePlayhead(1)
   const hasVideo = useApp((s) => s.clips.some((c) => c.kind === 'video' && c.status === 'ready'))
   const newClips = useApp((s) => unscannedClips(s).length)
   const scanned = useApp((s) => Object.keys(s.faces).length > 0)
@@ -89,7 +91,7 @@ export function CastPanel() {
   if (scan)
     return (
       <div className="space-y-2">
-        <div className="text-sm font-semibold">Looking for faces…</div>
+        <div className="text-sm font-semibold">{playing ? 'Looking for faces when you pause' : 'Looking for faces…'}</div>
         <Progress value={scan.fraction} />
         <div className="tag truncate">
           {scan.fraction === 0

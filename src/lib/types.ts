@@ -80,6 +80,11 @@ export interface ClipAnalysis {
   interest: number[]
   /** Hard cuts inside the clip (it may already be an edit). A shot never spans one of these. */
   cuts: number[]
+  /**
+   * For a long clip: the stretches that were watched closely, in order. Edits are cut from these; the
+   * rest was only skimmed, and its samples are estimates. Absent when all of it was watched.
+   */
+  watched?: [number, number][]
 }
 
 export interface Clip {

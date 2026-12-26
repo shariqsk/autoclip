@@ -3,6 +3,8 @@
 // leads in a little before its peak, the way an editor would trim it.
 
 import type { ClipAnalysis } from '../types'
+import { smoothSeries } from './metrics'
+import { watchedRanges, watchedSeconds, withinRanges } from './watched'
 
 export interface Moment {
   start: number
@@ -17,41 +19,34 @@ export interface MomentOptions {
   /** Shortest and longest moment, seconds. */
   min?: number
   max?: number
-  /** At most this many. */
+  /** At most this many. Defaults to a dozen, and up to twice that for a long clip. */
   count?: number
 }
 
 /** Long enough that finding moments in it is worth offering. */
 export const MOMENT_MIN_CLIP = 12
 
-function smooth(xs: number[], radius: number): number[] {
-  return xs.map((_, i) => {
-    let s = 0
-    let n = 0
-    for (let k = Math.max(0, i - radius); k <= Math.min(xs.length - 1, i + radius); k++) {
-      s += xs[k]
-      n++
-    }
-    return s / n
-  })
-}
-
 export function findMoments(a: ClipAnalysis, opts: MomentOptions = {}): Moment[] {
   const min = opts.min ?? 2
   const max = opts.max ?? 8
-  const count = opts.count ?? 12
+  const count = opts.count ?? Math.min(24, Math.max(12, Math.round(watchedSeconds(a) / 15)))
   const n = a.times.length
   if (n < 4 || a.duration < min * 1.5) return []
   const dt = (a.times[n - 1] - a.times[0]) / (n - 1) || 0.2
-  const score = smooth(a.interest, Math.max(1, Math.round(0.6 / dt)))
-  const bounds = [0, ...a.cuts, a.duration]
+  const score = smoothSeries(a.interest, Math.max(1, Math.round(0.6 / dt)))
+  const ranges = watchedRanges(a)
+  const seen = withinRanges(a.times, ranges)
+  const bounds = [...new Set([0, ...a.cuts, ...ranges.flat(), a.duration])].sort((x, y) => x - y)
   const sceneOf = (t: number) => {
     let i = 0
     while (i < bounds.length - 2 && t >= bounds[i + 1]) i++
     return [bounds[i], bounds[i + 1]] as const
   }
 
-  const order = score.map((s, i) => [s, i] as const).sort((x, y) => y[0] - x[0])
+  const order = score
+    .map((s, i) => [s, i] as const)
+    .filter(([, i]) => seen[i])
+    .sort((x, y) => y[0] - x[0])
   const best = order[0]?.[0] ?? 0
   const out: Moment[] = []
   for (const [s, i] of order) {
@@ -91,7 +86,7 @@ const round = (x: number) => Math.round(x * 100) / 100
 
 /**
  * The analysis of just [start, end) of a clip, with time starting at zero, so a moment can be planned
- * like any short clip. (Playback adds the moment's offset back when it seeks the file.)
+ * like any short clip. All of it is fair game: it was picked by hand. (Playback adds the moment's offset back when it seeks the file.)
  */
 export function sliceAnalysis(a: ClipAnalysis, start: number, end: number): ClipAnalysis {
   const keep = a.times.map((t, i) => [t, i] as const).filter(([t]) => t >= start - 1e-6 && t < end)
@@ -100,6 +95,7 @@ export function sliceAnalysis(a: ClipAnalysis, start: number, end: number): Clip
   return {
     ...a,
     duration: round(end - start),
+    watched: undefined,
     times: keep.map(([t]) => round(t - start)),
     motion: pick(a.motion),
     brightness: pick(a.brightness),

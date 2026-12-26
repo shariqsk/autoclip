@@ -12,6 +12,7 @@
 import { CONTENT_KINDS } from '../content/classify'
 import type { ClipAnalysis, ClipKind, ContentKind, ContentMix, Mood, SpeedRamp } from '../types'
 import { MOODS, moodSeries, type FaceMoods } from './mood'
+import { fitWatched, watchedRanges, watchedSeconds, withinRanges } from '../video/watched'
 import type { Rng } from './rng'
 import { footageShares, STILL } from './shares'
 import type { Slot, SlotRole } from './slots'
@@ -96,6 +97,9 @@ const JUMP_CUT = 1
 /** How far past the end of a shot to look for the action it was building to. */
 const PAYOFF = 1.2
 
+/** What a second with nothing going on is worth next to the best one, in how fast a long clip's story passes it. */
+const LULL = 0.25
+
 /** Which scene of a clip a time falls in (clips that are already edits have several). */
 const sceneOf = (cuts: number[], t: number) => cuts.filter((c) => c <= t + 0.02).length
 
@@ -115,6 +119,8 @@ interface Indexed {
     mood: Record<Mood, Float64Array> | null
     /** Footage worth showing: not someone else, not someone you cut, not a shot type you ruled out. */
     usable: Float64Array
+    /** How far the story moves with each sample: through a long clip, faster where less happens. */
+    story: Float64Array
   }
   /** This clip's stretch of the edit, as fractions of it. */
   from: number
@@ -135,7 +141,9 @@ function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefin
   return clips.map((clip, order) => {
     const a = clip.analysis
     const mood = moods ? moodSeries(clip) : null
+    const seen = a.watched && withinRanges(a.times, a.watched)
     const usable = a.times.map((_, i) => {
+      if (seen && !seen[i]) return 0
       const people = (1 - (clip.avoid?.[i] ?? 0)) * (cast ? 1 - (clip.others?.[i] ?? 0) : 1)
       const ruledOut = clip.content ? out.reduce((s, k) => s + clip.content![k][i], 0) : 0
       return Math.max(0.02, people * (1 - Math.min(1, ruledOut)))
@@ -157,6 +165,7 @@ function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefin
           : null,
         mood: mood && (Object.fromEntries(MOODS.map((m) => [m, prefixSum(mood[m])])) as Record<Mood, Float64Array>),
         usable: prefixSum(usable),
+        story: prefixSum(a.watched ? usable.map((u, i) => u * (LULL + a.interest[i]) ** 2) : usable),
       },
       from: 0,
       to: 1,
@@ -175,7 +184,7 @@ function meanOver(p: Float64Array, dt: number, from: number, to: number): number
 
 /** How far through a clip's usable footage a time is, 0–1. */
 function progressAt(c: Indexed, t: number): number {
-  const p = c.prefix.usable
+  const p = c.prefix.story
   const n = p.length - 1
   if (c.clip.kind === 'image' || n < 1) return 0.5
   const x = Math.max(0, Math.min(n, t / c.dt))
@@ -211,7 +220,8 @@ interface Candidate {
 function dull(c: Indexed, from: number, length: number): boolean {
   const { times, motion, cuts, duration } = c.clip.analysis
   const to = from + length
-  if (c.clip.kind === 'image' || to > duration - 0.05 || cuts.some((cut) => cut > from + 0.02 && cut < to)) return false
+  const fits = to <= duration - 0.05 && fitWatched(watchedRanges(c.clip.analysis), from, length) === from
+  if (c.clip.kind === 'image' || !fits || cuts.some((cut) => cut > from + 0.02 && cut < to)) return false
   const here = motion.filter((_, i) => times[i] >= from && times[i] <= to)
   // Playing more of it mustn't stop just short of the action.
   const teases = peakIn(c, to, Math.min(to + PAYOFF, duration)) > peakIn(c, from, to) + 0.05
@@ -257,7 +267,7 @@ export function assignFootage(
   const total = slots.length ? slots[slots.length - 1].end : 0
   const fixed = opts.fixed ?? new Map<number, Assignment>()
   // With less footage than music, everything plays a little slower before anything plays twice.
-  const have = pool.reduce((a, c) => a + (c.clip.kind === 'image' ? STILL : c.clip.analysis.duration), 0)
+  const have = pool.reduce((a, c) => a + (c.clip.kind === 'image' ? STILL : watchedSeconds(c.clip.analysis)), 0)
   const slow = Math.max(0.85, Math.min(1, have / (need * 1.1)))
   const paced = speeds.map((sp, i) => (slow < 1 && sp.kind === 'constant' && !fixed.has(i) ? { ...sp, speed: sp.speed * slow } : sp))
 
@@ -360,64 +370,66 @@ export function assignFootage(
       // The cuts either side of `s`, moved along with it: scanning them all each time adds up.
       let scene = 0
       let next = 0
-      for (let s = 0; s + srcDur <= a.duration - 0.04; s += step) {
-        const e = s + srcDur
-        while (scene < a.cuts.length && a.cuts[scene] <= s + 0.02) scene++
-        while (next < a.cuts.length && a.cuts[next] <= s + 0.04) next++
-        if (next < a.cuts.length && a.cuts[next] < e - 0.04) continue
-        const interest = meanOver(c.prefix.interest, c.dt, s, e)
-        const motion = meanOver(c.prefix.motion, c.dt, s, e)
-        const sharp = meanOver(c.prefix.sharp, c.dt, s, e)
-        const bright = meanOver(c.prefix.bright, c.dt, s, e)
-        // How strong the action is right where the music hits.
-        const hitPoint = s + align
-        const hitInterest = meanOver(c.prefix.interest, c.dt, hitPoint - c.dt, hitPoint + c.dt)
-        // Impact: how much the action jumps at the hit compared with the second before it. A punch
-        // landing reads harder than motion that was there all along.
-        const impact = Math.max(0, hitInterest - meanOver(c.prefix.interest, c.dt, hitPoint - 1.4, hitPoint - 0.3))
+      for (const [from, to] of watchedRanges(a)) {
+        for (let s = from; s + srcDur <= to - 0.04; s += step) {
+          const e = s + srcDur
+          while (scene < a.cuts.length && a.cuts[scene] <= s + 0.02) scene++
+          while (next < a.cuts.length && a.cuts[next] <= s + 0.04) next++
+          if (next < a.cuts.length && a.cuts[next] < e - 0.04) continue
+          const interest = meanOver(c.prefix.interest, c.dt, s, e)
+          const motion = meanOver(c.prefix.motion, c.dt, s, e)
+          const sharp = meanOver(c.prefix.sharp, c.dt, s, e)
+          const bright = meanOver(c.prefix.bright, c.dt, s, e)
+          // How strong the action is right where the music hits.
+          const hitPoint = s + align
+          const hitInterest = meanOver(c.prefix.interest, c.dt, hitPoint - c.dt, hitPoint + c.dt)
+          // Impact: how much the action jumps at the hit compared with the second before it. A punch
+          // landing reads harder than motion that was there all along.
+          const impact = Math.max(0, hitInterest - meanOver(c.prefix.interest, c.dt, hitPoint - 1.4, hitPoint - 0.3))
 
-        let score = base - (bright < 0.1 ? 0.35 : bright < 0.18 ? 0.1 : 0)
-        if (calm) {
-          // Intros and outros want steady, crisp shots: faces, walkouts, the crowd, the arena.
-          score += 0.32 * (1 - Math.abs(motion - target)) + 0.3 * sharp + 0.12 * interest
-        } else {
-          score += 0.4 * interest + 0.2 * (1 - Math.abs(motion - target)) + 0.1 * sharp + (action ? 0.6 : 0.2) * hitInterest
-          if (slot.role === 'hero' || slot.role === 'tease') score += 0.9 * impact
-          // A shot that stops just before the action peaks is a setup with no payoff.
-          const sceneEnd = a.cuts[next] ?? a.duration
-          score -= 3 * Math.max(0, peakIn(c, e, Math.min(e + PAYOFF, sceneEnd)) - peakIn(c, s, e))
+          let score = base - (bright < 0.1 ? 0.35 : bright < 0.18 ? 0.1 : 0)
+          if (calm) {
+            // Intros and outros want steady, crisp shots: faces, walkouts, the crowd, the arena.
+            score += 0.32 * (1 - Math.abs(motion - target)) + 0.3 * sharp + 0.12 * interest
+          } else {
+            score += 0.4 * interest + 0.2 * (1 - Math.abs(motion - target)) + 0.1 * sharp + (action ? 0.6 : 0.2) * hitInterest
+            if (slot.role === 'hero' || slot.role === 'tease') score += 0.9 * impact
+            // A shot that stops just before the action peaks is a setup with no payoff.
+            const sceneEnd = Math.min(a.cuts[next] ?? to, to)
+            score -= 3 * Math.max(0, peakIn(c, e, Math.min(e + PAYOFF, sceneEnd)) - peakIn(c, s, e))
+          }
+
+          // Your cast: stars pull the shot their way (hardest on the drop), people you cut push it away.
+          if (c.prefix.star) score += STAR_WEIGHT[slot.role] * meanOver(c.prefix.star, c.dt, s, e)
+          else if (cast) score -= 0.25 * STAR_WEIGHT[slot.role]
+          if (c.prefix.avoid) score -= 1.4 * meanOver(c.prefix.avoid, c.dt, s, e)
+          // What kind of shot it is: what this part of the arc wants, and how much of it you asked for.
+          if (c.prefix.content) {
+            for (let k = 0; k < CONTENT_KINDS.length; k++)
+              if (weights[k]) score += weights[k] * meanOver(c.prefix.content[CONTENT_KINDS[k]], c.dt, s, e)
+          } else if (filtering) score -= 0.25
+          // The story: a moment that feels the way this shot should.
+          if (slot.mood && c.prefix.mood) score += MOOD_WORTH * meanOver(c.prefix.mood[slot.mood], c.dt, s, e)
+          if (cast && c.prefix.others) score -= 1.3 * meanOver(c.prefix.others, c.dt, s, e)
+
+          if (walk) {
+            // Carrying straight on from the last shot is fine; hopping a moment ahead in it is a glitch.
+            const skipped = s - cursor.end
+            if (c.order === cursor.order && scene === cursor.scene && skipped > 0.05 && skipped < JUMP_CUT) score -= 0.6
+          } else if (neighbourScenes.includes(sceneKeys[scene])) score -= 0.6
+          // A moment already on screen stays used: any overlap is a repeat the viewer sees, and one a
+          // few shots apart is a glitch, not a callback.
+          let overlap = 0
+          let soon = false
+          for (const [u0, u1, j] of shown) {
+            const o = Math.max(0, Math.min(e, u1 - offset) - Math.max(s, u0 - offset)) / srcDur
+            overlap = Math.max(overlap, o)
+            if ((o > 0 || Math.abs(s + offset - u0) < 0.8) && Math.abs(si - j) <= REPLAY_GAP) soon = true
+          }
+          score -= (overlap > 0 ? 4 + overlap : 0) + (soon ? 4 : 0) + misplaced(c, s, srcDur)
+          score += rng() * 0.12 * opts.variety
+          if (!best || score > best.score) best = { clip: c, score, srcStart: s, speed }
         }
-
-        // Your cast: stars pull the shot their way (hardest on the drop), people you cut push it away.
-        if (c.prefix.star) score += STAR_WEIGHT[slot.role] * meanOver(c.prefix.star, c.dt, s, e)
-        else if (cast) score -= 0.25 * STAR_WEIGHT[slot.role]
-        if (c.prefix.avoid) score -= 1.4 * meanOver(c.prefix.avoid, c.dt, s, e)
-        // What kind of shot it is: what this part of the arc wants, and how much of it you asked for.
-        if (c.prefix.content) {
-          for (let k = 0; k < CONTENT_KINDS.length; k++)
-            if (weights[k]) score += weights[k] * meanOver(c.prefix.content[CONTENT_KINDS[k]], c.dt, s, e)
-        } else if (filtering) score -= 0.25
-        // The story: a moment that feels the way this shot should.
-        if (slot.mood && c.prefix.mood) score += MOOD_WORTH * meanOver(c.prefix.mood[slot.mood], c.dt, s, e)
-        if (cast && c.prefix.others) score -= 1.3 * meanOver(c.prefix.others, c.dt, s, e)
-
-        if (walk) {
-          // Carrying straight on from the last shot is fine; hopping a moment ahead in it is a glitch.
-          const skipped = s - cursor.end
-          if (c.order === cursor.order && scene === cursor.scene && skipped > 0.05 && skipped < JUMP_CUT) score -= 0.6
-        } else if (neighbourScenes.includes(sceneKeys[scene])) score -= 0.6
-        // A moment already on screen stays used: any overlap is a repeat the viewer sees, and one a
-        // few shots apart is a glitch, not a callback.
-        let overlap = 0
-        let soon = false
-        for (const [u0, u1, j] of shown) {
-          const o = Math.max(0, Math.min(e, u1 - offset) - Math.max(s, u0 - offset)) / srcDur
-          overlap = Math.max(overlap, o)
-          if ((o > 0 || Math.abs(s + offset - u0) < 0.8) && Math.abs(si - j) <= REPLAY_GAP) soon = true
-        }
-        score -= (overlap > 0 ? 4 + overlap : 0) + (soon ? 4 : 0) + misplaced(c, s, srcDur)
-        score += rng() * 0.12 * opts.variety
-        if (!best || score > best.score) best = { clip: c, score, srcStart: s, speed }
       }
     }
 
@@ -425,7 +437,7 @@ export function assignFootage(
       // Nothing fits (every clip is far too short): play the longest one from the top, slowed down.
       const longest = pool.reduce((a, b) => (b.clip.analysis.duration > a.clip.analysis.duration ? b : a))
       const sp = Math.max(0.25, Math.min(1, (longest.clip.analysis.duration - 0.05) / dur))
-      best = { clip: longest, score: 0, srcStart: 0, speed: { kind: 'constant', speed: sp } }
+      best = { clip: longest, score: 0, srcStart: watchedRanges(longest.clip.analysis)[0][0], speed: { kind: 'constant', speed: sp } }
     }
     // Nothing much moving: slowing it down would only make it drag.
     if (!fixed.has(si) && slows(best.speed) && dull(best.clip, best.srcStart, dur)) best.speed = { kind: 'constant', speed: 1 }
@@ -460,7 +472,8 @@ export function inStoryOrder(
       .filter((i) => out[i]?.clipId === clip.id && !fixed.has(i) && slots[i].role !== 'hero' && slots[i].role !== 'tease')
     if (idx.length < 2) continue
     const starts = idx.map((i) => out[i]!.srcStart).sort((x, y) => x - y)
-    const crosses = (s: number, len: number) => a.cuts.some((x) => x > s + 0.04 && x < s + len - 0.04)
+    const ranges = watchedRanges(a)
+    const crosses = (s: number, len: number) => fitWatched(ranges, s, len) !== s || a.cuts.some((x) => x > s + 0.04 && x < s + len - 0.04)
     const moved: [number, Assignment][] = []
     let ok = true
     let prevEnd = 0
@@ -468,7 +481,12 @@ export function inStoryOrder(
       if (!ok) return
       const need = sourceDuration(out[i]!.speed, slots[i].end - slots[i].start)
       // A moment that was used twice would now play twice in a row: carry on from the last one instead.
-      let s = Math.min(Math.max(starts[k], prevEnd), a.duration - 0.04 - need)
+      const fit = fitWatched(ranges, Math.min(Math.max(starts[k], prevEnd), a.duration - 0.04 - need), need, prevEnd)
+      if (fit === null) {
+        ok = false
+        return
+      }
+      let s = fit
       // Stay inside one scene: if a cut falls inside, slide to whichever side of it fits.
       const cut = a.cuts.find((x) => x > s + 0.04 && x < s + need - 0.04)
       if (cut !== undefined) s = cut - s < need / 2 && cut + 0.02 + need <= a.duration - 0.04 ? cut + 0.02 : cut - 0.02 - need

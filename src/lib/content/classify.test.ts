@@ -38,7 +38,7 @@ describe('shot types', () => {
 
 describe('contentTimes', () => {
   it('looks at every scene once, and at long scenes every couple of seconds', () => {
-    const { times } = contentTimes(20, [3, 4, 14])
+    const { times } = contentTimes([[0, 20]], [3, 4, 14])
     expect(times.filter((t) => t < 3)).toHaveLength(2)
     expect(times.filter((t) => t > 3 && t < 4)).toEqual([3.5])
     expect(times.filter((t) => t > 4 && t < 14)).toHaveLength(5)
@@ -46,7 +46,7 @@ describe('contentTimes', () => {
   })
 
   it('looks less often at very long footage', () => {
-    const { step, times } = contentTimes(3600, [])
+    const { step, times } = contentTimes([[0, 3600]], [])
     expect(step).toBe(12)
     expect(times).toHaveLength(300)
   })

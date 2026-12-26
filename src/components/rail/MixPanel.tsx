@@ -6,6 +6,7 @@ import { CONTENT_KINDS, CONTENT_NAMES, contentShares } from '../../lib/content/c
 import type { ContentAmount, ContentKind } from '../../lib/types'
 import { readFootage, setMix, setMixAmount, unreadClips } from '../../state/content'
 import { MIX_PRESETS } from '../../state/settings'
+import { usePlayhead } from '../../state/playhead'
 import { useApp } from '../../state/store'
 import { cx } from '../format'
 import { Progress, Seg } from '../ui'
@@ -20,6 +21,7 @@ export function MixPanel() {
   const mix = useApp((s) => s.settings.mix)
   const content = useApp((s) => s.content)
   const scan = useApp((s) => s.contentScan)
+  const { playing } = usePlayhead(1)
   const hasVideo = useApp((s) => s.clips.some((c) => c.kind === 'video' && c.status === 'ready'))
   const unread = useApp((s) => unreadClips(s).length)
 
@@ -43,9 +45,11 @@ export function MixPanel() {
         <div className="space-y-1.5">
           <Progress value={scan.fraction} />
           <div className="tag truncate">
-            {scan.stage === 'download'
-              ? `Getting the shot model · 89 MB, first time only · ${Math.round(scan.fraction * 100)}%`
-              : `Reading ${scan.clip} · ${Math.min(scan.done + 1, scan.total)} of ${scan.total}`}
+            {playing
+              ? 'Waiting for you to pause to read the footage'
+              : scan.stage === 'download'
+                ? `Getting the shot model · 89 MB, first time only · ${Math.round(scan.fraction * 100)}%`
+                : `Reading ${scan.clip} · ${Math.min(scan.done + 1, scan.total)} of ${scan.total}`}
           </div>
         </div>
       ) : (

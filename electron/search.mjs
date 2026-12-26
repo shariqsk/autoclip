@@ -21,8 +21,8 @@ const SEARCHES = {
 const PER_SEARCH = 20
 const MAX_RESULTS = 30
 const MAX_QUERY = 120
-/** Longer than this is a podcast, a stream or a full event, not footage to cut from. */
-const MAX_FOOTAGE = 60 * 60
+/** Longer than this is a podcast or a stream. A whole card or game is fine: only its best parts are watched. */
+const MAX_FOOTAGE = 2 * 60 * 60
 /** The importer turns down songs longer than this. */
 const MAX_SONG = 20 * 60
 
@@ -30,7 +30,7 @@ const MAX_SONG = 20 * 60
 const REUSABLE_FILTER = 'EgQQATAB'
 
 const PACK = /scene ?packs?|\b(clips?|footage) for edit(s|ing)?\b|\b(raw|free) (clips?|footage)\b|\bno (watermark|text|music)\b/i
-const TALK = /\b(podcast|reacts?|reaction|breakdown|explained|predictions?|full (fight|episode|interview|press conference))\b/i
+const TALK = /\b(podcast|reacts?|reaction|breakdown|explained|predictions?|full (episode|interview|press conference))\b/i
 const FINISHED = /\bedits?\b|\bamv\b|\btribute\b|#shorts/i
 
 /** How much a scene pack counts for, by what was asked for. */

@@ -8,6 +8,7 @@ import { audioContext } from '../lib/audio/decode'
 import { shotIndexAt } from '../lib/edit/timeline'
 import { PreviewEngine } from '../lib/render/preview'
 import type { EditPlan } from '../lib/types'
+import { useFootage } from '../hooks/useFootage'
 import { useMix } from '../hooks/useMix'
 import { useRenderProject } from '../hooks/useRenderProject'
 import { playhead, usePlayhead } from '../state/playhead'
@@ -33,7 +34,7 @@ export function Stage({ className }: { className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<PreviewEngine | null>(null)
-  const clips = useApp((s) => s.clips)
+  const footage = useFootage()
   const faces = useApp((s) => s.faces)
   const people = useApp((s) => s.people)
   const aspect = useApp((s) => s.settings.aspect)
@@ -79,12 +80,9 @@ export function Stage({ className }: { className?: string }) {
 
   // Framing follows the stars, so it changes with the faces found and who's starred.
   const sources = useMemo(
-    () =>
-      clips
-        .filter((c) => c.analysis)
-        .map((c) => ({ id: c.id, kind: c.kind, url: c.url, analysis: castFramed({ id: c.id, analysis: c.analysis! }), offset: c.offset })),
+    () => footage.map((c) => ({ id: c.id, kind: c.kind, url: c.url, analysis: castFramed(c), offset: c.offset })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clips, faces, people],
+    [footage, faces, people],
   )
 
   useEffect(() => {

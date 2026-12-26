@@ -7,8 +7,10 @@ import { findPeople } from '../lib/people/cluster'
 import { scanClipFaces } from '../lib/people/client'
 import type { CastRole, Clip, ClipAnalysis, ClipFaces, Person } from '../lib/types'
 import { grabFaces } from '../lib/video/posters'
+import { watchedRanges } from '../lib/video/watched'
 import { facesFound, recut } from './actions'
 import { ASPECTS } from './settings'
+import { playhead } from './playhead'
 import { getState, setState, toast } from './store'
 
 /** Whether a clip's faces were found, with the expressions stories need (older projects have none). */
@@ -53,7 +55,9 @@ export async function findPeopleInFootage(opts: { quiet?: boolean } = {}) {
         const progress = (fraction: number) => setState({ peopleScan: { done: i, total: todo.length, fraction, clip: clip.name } })
         progress(i / todo.length)
         try {
-          const faces = await scanClipFaces(clip.file, clip.offset ?? 0, clip.analysis!.duration, (f) => progress((i + f) / todo.length))
+          const faces = await scanClipFaces(clip.file, clip.offset ?? 0, watchedRanges(clip.analysis!), (f) =>
+            progress((i + f) / todo.length),
+          )
           setState((s) => ({ faces: { ...s.faces, [clip.id]: faces } }))
         } catch (err) {
           failed++
@@ -81,8 +85,7 @@ async function regroup(quiet = false) {
   setState({ faces, people: people.map((p) => ({ ...p, thumb: oldThumbs.get(p.id) })) })
   if (!people.length && !quiet) toast('No faces big enough to recognize in this footage.', 'info')
   // New footage of someone you starred or cut changes what the edit should show.
-  if (people.some((p) => p.role)) recut()
-  else facesFound()
+  playhead.whenStopped(people.some((p) => p.role) ? recut : facesFound)
   await portraits()
 }
 

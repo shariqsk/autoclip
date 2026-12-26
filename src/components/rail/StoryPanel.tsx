@@ -4,6 +4,7 @@ import { getStyle } from '../../lib/edit/presets'
 import { getStory, STORIES, type StoryChoice } from '../../lib/edit/story'
 import { recut } from '../../state/actions'
 import { findPeopleInFootage, unscannedClips } from '../../state/people'
+import { usePlayhead } from '../../state/playhead'
 import { activeDraft, updateSettings, useApp } from '../../state/store'
 import { Progress, Section, Seg, Slider, Toggle } from '../ui'
 
@@ -26,12 +27,15 @@ function StoryCard({ on, name, note, beats, onPick }: { on: boolean; name: strin
 /** Stories are told with faces, so say when they're still being found or haven't been looked for. */
 function FacesNote() {
   const scan = useApp((s) => s.peopleScan)
+  const { playing } = usePlayhead(1)
   const unscanned = useApp((s) => unscannedClips(s).length)
   if (scan)
     return (
       <div className="space-y-1.5">
         <Progress value={scan.fraction} />
-        <p className="tag truncate">Reading faces in {scan.clip}, to know who's down and who's winning</p>
+        <p className="tag truncate">
+          {playing ? 'Waiting for you to pause to read the faces' : `Reading faces in ${scan.clip}, to know who's down and who's winning`}
+        </p>
       </div>
     )
   if (!unscanned) return null

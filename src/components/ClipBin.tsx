@@ -6,19 +6,25 @@ import { useRef } from 'react'
 import { footageShares, STILL } from '../lib/edit/shares'
 import { sourceDuration } from '../lib/edit/speed'
 import { MOMENT_MIN_CLIP } from '../lib/video/moments'
+import { watchedSeconds } from '../lib/video/watched'
 import type { Clip } from '../lib/types'
 import { desktop } from '../lib/desktop'
 import { addClips, moveClip, openFinder, openLinkDialog, pinClip, removeClip, setShare } from '../state/actions'
 import { activeDraft, setState, useApp } from '../state/store'
-import { cx } from './format'
+import { cx, fmtLength, outline } from './format'
 import { Progress } from './ui'
+
+/** The row is a couple of hundred pixels wide: more detail than this only slows it down. */
+const LINE_POINTS = 240
+const MAX_CUT_MARKS = 60
 
 function ActionLine({ clip, used }: { clip: Clip; used: [number, number][] }) {
   const a = clip.analysis
   if (!a || a.times.length < 2) return <div className="h-4" />
   const w = 100
   const h = 16
-  const pts = a.interest.map((v, i) => `${(i / (a.interest.length - 1)) * w},${h - v * (h - 2) - 1}`).join(' ')
+  const line = outline(a.interest, LINE_POINTS)
+  const pts = line.map((v, i) => `${(i / (line.length - 1)) * w},${h - v * (h - 2) - 1}`).join(' ')
   return (
     <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="mt-1 h-4 w-full">
       {used.map(([s, e], i) => (
@@ -32,9 +38,10 @@ function ActionLine({ clip, used }: { clip: Clip; used: [number, number][] }) {
           opacity={0.35}
         />
       ))}
-      {a.cuts.map((c) => (
-        <line key={c} x1={(c / a.duration) * w} x2={(c / a.duration) * w} y1={0} y2={h} stroke="var(--ink-3)" strokeWidth={0.6} />
-      ))}
+      {a.cuts.length <= MAX_CUT_MARKS &&
+        a.cuts.map((c) => (
+          <line key={c} x1={(c / a.duration) * w} x2={(c / a.duration) * w} y1={0} y2={h} stroke="var(--ink-3)" strokeWidth={0.6} />
+        ))}
       <polyline points={pts} fill="none" stroke="var(--ink)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
     </svg>
   )
@@ -73,6 +80,8 @@ function Share({ clip, share }: { clip: Clip; share: number }) {
   )
 }
 
+const clipLength = (seconds: number) => (seconds < 60 ? `${seconds.toFixed(1)}s` : fmtLength(seconds))
+
 function Row({ clip, index, count, used, share }: { clip: Clip; index: number; count: number; used: [number, number][]; share?: number }) {
   const thumb = clip.thumbs[Math.min(1, clip.thumbs.length - 1)]
   return (
@@ -81,13 +90,21 @@ function Row({ clip, index, count, used, share }: { clip: Clip; index: number; c
       <div className="relative h-11 w-[4.4rem] shrink-0 overflow-hidden bg-bg-3">
         {thumb ? <img src={thumb} alt="" className="size-full object-cover" draggable={false} /> : <div className="halftone size-full" />}
         <span className="mono absolute right-0 bottom-0 bg-black/80 px-1 text-[0.55rem] text-white">
-          {clip.kind === 'image' ? 'IMG' : clip.analysis ? `${clip.analysis.duration.toFixed(1)}s` : '–'}
+          {clip.kind === 'image' ? 'IMG' : clip.analysis ? clipLength(clip.analysis.duration) : '–'}
         </span>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-[0.82rem] font-semibold">{clip.name}</span>
           {clip.momentOf && <span className="tag">Moment</span>}
+          {clip.analysis?.watched && (
+            <span
+              className="tag"
+              title={`A long one: AutoClip skimmed all of it and cuts from the best ${fmtLength(watchedSeconds(clip.analysis))}. Moments lets you add any other part.`}
+            >
+              Best parts
+            </span>
+          )}
           {clip.pin === 'hero' && <span className="tag text-signal">Hero</span>}
           {clip.pin === 'skip' && <span className="tag">Benched</span>}
           {clip.status === 'ready' && clip.kind === 'video' && !clip.momentOf && (clip.analysis?.duration ?? 0) >= MOMENT_MIN_CLIP && (
@@ -153,7 +170,7 @@ export function ClipBin() {
   // Shares only mean something once there are two clips to split the edit between.
   const sharing = clips.filter((c) => c.status === 'ready' && c.analysis && c.pin !== 'skip')
   const shares = footageShares(
-    sharing.map((c) => ({ duration: c.kind === 'image' ? STILL : c.analysis!.duration, share: c.share })),
+    sharing.map((c) => ({ duration: c.kind === 'image' ? STILL : watchedSeconds(c.analysis!), share: c.share })),
     draft ? draft.plan.songEnd - draft.plan.songStart : undefined,
   )
   const shareOf = (c: Clip) => (sharing.length > 1 && sharing.includes(c) ? shares[sharing.indexOf(c)] : undefined)

@@ -160,7 +160,7 @@ export function FindDialog() {
             value={search.query}
             maxLength={120}
             onChange={(e) => patch(target, { query: e.target.value })}
-            placeholder={target === 'song' ? 'Song and artist' : 'A fighter, a player, anyone: Israel Adesanya'}
+            placeholder={target === 'song' ? 'Song and artist' : 'A fighter, a player, an actor, anyone'}
             aria-label={target === 'song' ? 'Song to find' : 'Who to find'}
           />
           <button className="btn btn-signal" disabled={!search.query.trim() || search.busy}>

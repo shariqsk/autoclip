@@ -348,7 +348,7 @@ export function assignFootage(
           if (slot.role === 'hero' || slot.role === 'tease') score += 0.9 * impact
           // A shot that stops just before the action peaks is a setup with no payoff.
           const sceneEnd = a.cuts.find((cut) => cut > e - 0.04) ?? a.duration
-          score -= 2 * Math.max(0, peakIn(c, e, Math.min(e + PAYOFF, sceneEnd)) - peakIn(c, s, e))
+          score -= 3 * Math.max(0, peakIn(c, e, Math.min(e + PAYOFF, sceneEnd)) - peakIn(c, s, e))
         }
 
         // Your cast: stars pull the shot their way (hardest on the drop), people you cut push it away.

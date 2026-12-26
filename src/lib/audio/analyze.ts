@@ -2,10 +2,11 @@
 // in a worker and in tests.
 
 import type { Beat, SongAnalysis } from '../types'
-import { ANALYSIS_RATE, computeFeatures, normalize, ONSET_LATENCY, smooth } from './features'
+import { beatFeatures, findBars } from './bars'
+import { ANALYSIS_RATE, computeFeatures, levelLocally, localPeaks, normalize, ONSET_LATENCY, smooth } from './features'
 import { findHits } from './hits'
-import { findBoundaries, labelSections, type BarFeatures } from './structure'
-import { bpmFromBeats, downbeatPhase, estimateTempo, fitBeatGrid, fixOffbeat, trackBeats } from './tempo'
+import { biggestLift, findBoundaries, labelSections, type BarFeatures } from './structure'
+import { bpmFromBeats, estimateTempo, findBeats, fixOffbeat } from './tempo'
 
 export interface AnalyzeOptions {
   sampleRate?: number
@@ -26,15 +27,15 @@ export function analyzeSong(signal: Float32Array, opts: AnalyzeOptions = {}): So
 
   progress(0.45, 'Finding the tempo')
   const tempo = estimateTempo(f.onset, fr)
-  // On-beat evidence: kicks and snares count double, hats and pads once.
+  // On-beat evidence: kicks and snares count double, hats and pads once. Each attack is judged against
+  // the few seconds around it, so a quiet intro has a say in the beat as well as the chorus.
   const onN = normalize(f.onset)
   const lowN = normalize(f.lowOnset)
   const midN = normalize(f.midOnset)
   const evidence = new Float32Array(f.frames)
   for (let i = 0; i < f.frames; i++) evidence[i] = 0.5 * onN[i] + lowN[i] + midN[i]
-  // A steady grid when the music is played to a click; free beat tracking when it isn't.
-  const grid = fitBeatGrid(evidence, tempo.period)
-  const beatFrames = fixOffbeat(grid.fit > 0.12 ? grid.frames : trackBeats(evidence, tempo.period), f.lowOnset, f.midOnset)
+  const attacks = levelLocally(localPeaks(evidence, Math.round(fr * 0.4)), Math.round(fr * 4))
+  const beatFrames = fixOffbeat(findBeats(attacks, tempo), f.lowOnset, f.midOnset)
 
   // Loudness in dB relative to the song's loudest moments, mapped to 0–1 over a 30 dB range.
   const rmsDb = Array.from(f.rms, (r) => 20 * Math.log10(r + 1e-6))
@@ -47,9 +48,11 @@ export function analyzeSong(signal: Float32Array, opts: AnalyzeOptions = {}): So
   // Bass weight matters as much as loudness: a build can be loud, but the kick and sub land on the drop.
   const lowNorm = normalize(f.low)
   const lowOnsetNorm = lowN
+  // How much is going on: modern masters are equally loud from start to end, but a chorus is busier.
+  const busy = normalize(smooth(f.onset, Math.round(fr / 2)))
 
   progress(0.65, 'Counting bars')
-  const phase = downbeatPhase(beatFrames, f.lowOnset, f.chroma)
+  const { meter, positions } = findBars(beatFeatures(beatFrames, f))
   const at = (arr: ArrayLike<number>, frame: number) => arr[Math.min(arr.length - 1, Math.max(0, Math.round(frame)))] ?? 0
   const peakNear = (arr: ArrayLike<number>, frame: number, r = 2) => {
     let m = 0
@@ -59,7 +62,7 @@ export function analyzeSong(signal: Float32Array, opts: AnalyzeOptions = {}): So
 
   let bar = -1
   const beats: Beat[] = beatFrames.map((frame, i) => {
-    const isDown = (i - phase) % 4 === 0
+    const isDown = positions[i] === 0
     if (isDown || bar < 0) bar++
     return {
       time: Math.min(duration, frame / fr + ONSET_LATENCY),
@@ -86,7 +89,7 @@ export function analyzeSong(signal: Float32Array, opts: AnalyzeOptions = {}): So
     for (let fi = s; fi < e; fi++) {
       for (let k = 0; k < f.bands; k++) v[k] += f.bandEnergy[fi * f.bands + k]
       for (let c = 0; c < 12; c++) v[f.bands + c] += 3 * f.chroma[fi * 12 + c]
-      energy += 0.5 * (loud[fi] ?? 0) + 0.5 * (lowNorm[fi] ?? 0)
+      energy += 0.4 * loud[fi] + 0.4 * lowNorm[fi] + 0.2 * busy[fi]
     }
     for (let k = 0; k < dims; k++) v[k] /= e - s
     vectors.push(v)
@@ -102,6 +105,10 @@ export function analyzeSong(signal: Float32Array, opts: AnalyzeOptions = {}): So
   const bars: BarFeatures = { times: barTimes, vectors, energy: barEnergy }
   const boundaries = findBoundaries(bars)
   const { sections, drops } = labelSections(bars, boundaries)
+  if (!drops.length) {
+    const lift = biggestLift(bars)
+    if (lift) drops.push(lift)
+  }
   if (sections.length) {
     sections[0].start = 0
     sections[sections.length - 1].end = duration
@@ -152,11 +159,12 @@ export function analyzeSong(signal: Float32Array, opts: AnalyzeOptions = {}): So
     beats.map((b) => b.time),
     tempo.bpm,
   )
-  const hits = findHits(f.onset, fr, ONSET_LATENCY, (60 / Math.max(40, bpm)) * 4 * fr)
+  const hits = findHits(f.onset, fr, ONSET_LATENCY, (60 / Math.max(40, bpm)) * meter * fr)
   return {
     duration,
     bpm: Math.round(bpm * 10) / 10,
     confidence: tempo.confidence,
+    meter,
     beats,
     sections,
     drops,

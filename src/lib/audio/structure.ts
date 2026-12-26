@@ -126,9 +126,29 @@ export function labelSections(bars: BarFeatures, boundaries: number[]): { sectio
     }
   })
 
-  const maxJump = Math.max(...[...dropIdx].map((i) => jumps[i] * rel[i]), 1e-6)
+  const maxJump = Math.max(...[...dropIdx].map((i) => jumps[i] * rel[i] ** 2), 1e-6)
   const drops: Drop[] = [...dropIdx]
     .sort((a, b) => a - b)
-    .map((i) => ({ time: sections[i].start, strength: Math.min(1, (jumps[i] * rel[i]) / maxJump) }))
+    .map((i) => ({ time: sections[i].start, strength: Math.min(1, (jumps[i] * rel[i] ** 2) / maxJump) }))
   return { sections, drops }
+}
+
+/**
+ * The moment to build an edit around in a song with no drop: the bar where it steps up the most, or
+ * failing that where it changes the most, away from the very start and end. Null for a song too short
+ * to have one.
+ */
+export function biggestLift(bars: BarFeatures): Drop | null {
+  const n = bars.energy.length
+  const mean = (from: number, to: number) => {
+    const xs = bars.energy.slice(Math.max(0, from), Math.min(n, to))
+    return xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length)
+  }
+  const change = novelty(bars.vectors)
+  let best: { bar: number; score: number } | null = null
+  for (let i = Math.max(2, Math.floor(n * 0.1)); i < Math.min(n - 2, Math.ceil(n * 0.8)); i++) {
+    const score = 2 * (mean(i, i + 4) - mean(i - 4, i)) + 0.5 * change[i] + 0.3 * mean(i, i + 4) + (i % 4 === 0 ? 0.03 : 0)
+    if (!best || score > best.score) best = { bar: i, score }
+  }
+  return best && { time: bars.times[best.bar], strength: 0.6 }
 }

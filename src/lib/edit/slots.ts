@@ -63,7 +63,7 @@ export function buildSlots(song: SongAnalysis, window: SongWindow, style: StyleP
   const { start: w0, end: w1 } = window
   const W = w1 - w0
   const bp = 60 / Math.max(40, song.bpm)
-  const bar = bp * 4
+  const bar = bp * (song.meter ?? 4)
   const pace = opts.pace ?? 1
   const shortest = (style.minShot ?? 0.4) * Math.max(0.75, Math.min(1.5, pace))
 
@@ -211,7 +211,9 @@ export function buildSlots(song: SongAnalysis, window: SongWindow, style: StyleP
           for (const c of choices) {
             const at = snap(t + c * bp)
             if (at <= t + 0.05) continue
-            const score = strengthAt(at) + rng() * 0.35 + (at >= r.end - 0.05 ? 0.2 : 0)
+            // Asked to hold longer (or cut faster), lean that way when the beats don't decide it.
+            const lean = 0.35 * Math.log2(pace) * Math.log2(c / Math.min(...choices))
+            const score = strengthAt(at) + lean + rng() * 0.35 + (at >= r.end - 0.05 ? 0.2 : 0)
             if (score > best.score) best = { at: Math.min(at, r.end), score }
           }
           // A standout hit in range (a stab, a fill) beats a plain beat, off the grid or not.
@@ -234,7 +236,7 @@ export function buildSlots(song: SongAnalysis, window: SongWindow, style: StyleP
     }
   }
 
-  if (useHits && hitsIn.length) addHitCuts(slots, hitsIn, style, bp, shortest)
+  if (useHits && hitsIn.length) addHitCuts(slots, hitsIn, style, { bp, bar, shortest })
 
   // Anything still too short joins its neighbour. The drop and the cold open keep their place.
   const set = (s: Slot | undefined) => !s || s.role === 'hero' || s.role === 'tease'
@@ -278,8 +280,13 @@ const HIT_SPLIT_ROLES = new Set<SlotRole>(['intro', 'ride', 'outro'])
  * each style decides how often it's allowed and how close together. Elsewhere, a cut near a hit
  * snaps onto it.
  */
-function addHitCuts(slots: Slot[], hits: { t: number; strength: number }[], style: StylePreset, bp: number, shortest: number) {
-  const bar = bp * 4
+function addHitCuts(
+  slots: Slot[],
+  hits: { t: number; strength: number }[],
+  style: StylePreset,
+  time: { bp: number; bar: number; shortest: number },
+) {
+  const { bp, bar, shortest } = time
   let lastClusterEnd = -Infinity
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i]

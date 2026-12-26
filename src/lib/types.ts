@@ -38,6 +38,8 @@ export interface SongAnalysis {
   bpm: number
   /** 0–1: how sure the tempo tracker is. Low for ambient or rubato music. */
   confidence: number
+  /** Beats in a bar (4 when not set). */
+  meter?: number
   beats: Beat[]
   sections: Section[]
   drops: Drop[]

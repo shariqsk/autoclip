@@ -159,6 +159,22 @@ export function localPeaks(x: Float32Array, radius: number): Float32Array {
   return out
 }
 
+/** Even out a curve's level over time: each value relative to the loudest nearby, so quiet stretches count. */
+export function levelLocally(x: Float32Array, radius: number): Float32Array {
+  // Peaks in blocks, then the loudest of the neighbouring blocks: a sliding maximum at a fraction of the cost.
+  const block = Math.max(1, Math.round(radius / 4))
+  const peaks: number[] = []
+  for (let i = 0; i < x.length; i += block) {
+    let m = 0
+    for (let j = i; j < Math.min(x.length, i + block); j++) if (x[j] > m) m = x[j]
+    peaks.push(m)
+  }
+  const top = Math.max(...peaks) || 1
+  const near = peaks.map((_, b) => Math.max(...peaks.slice(Math.max(0, b - 4), b + 5)))
+  // The square root leaves loud parts somewhat louder, and the floor keeps silence silent.
+  return x.map((v, i) => v / Math.sqrt(Math.max(0.05, near[Math.floor(i / block)] / top)))
+}
+
 /** Normalize to 0–1 using a high percentile as the ceiling, so one outlier doesn't flatten the rest. */
 export function normalize(x: ArrayLike<number>, percentile = 0.98): Float32Array {
   const sorted = Float32Array.from(x).sort()

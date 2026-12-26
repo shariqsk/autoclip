@@ -5,6 +5,7 @@
 import { drawBehind, drawCaptions, type CaptionOptions } from '../captions/render'
 import { loadMatte, matteFrame } from '../people/matte'
 import { speedAt } from '../edit/speed'
+import { needsMatte, shotsNeedMatte } from '../fx/levels'
 import { frameAt, shotIndexAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
 import { Compositor, type LayerInput, type Look } from './compositor'
@@ -38,6 +39,7 @@ export class PreviewEngine {
   private behindCtx: OffscreenCanvasRenderingContext2D
   private behindShown = false
   private project: PreviewProject | null = null
+  private warm = false
   private clips = new Map<string, PreviewClip>()
   private videos = new Map<string, HTMLVideoElement>()
   private images = new Map<string, HTMLImageElement>()
@@ -110,8 +112,14 @@ export class PreviewEngine {
       }
     }
     if (this.offset > this.duration) this.offset = 0
-    // Text behind people needs the segmenter: start loading it now, so it's ready when the title is up.
-    if (project.captions?.titleBehind && project.plan.captions.some((l) => l.title))
+    if (!this.warm) {
+      this.warm = true
+      // After the first frame is up, so it doesn't hold that back.
+      setTimeout(() => this.compositor.warmUp(), 200)
+    }
+    // Effects and text that work around the person need the segmenter: start loading it now, so it's
+    // ready when they come up.
+    if (shotsNeedMatte(project.plan.shots) || (project.captions?.titleBehind && project.plan.captions.some((l) => l.title)))
       void loadMatte()
         .then(() => (this.dirty = true))
         .catch(() => {})
@@ -298,7 +306,9 @@ export class PreviewEngine {
       this.compositor.setCaption(null)
       this.captionShown = false
     }
-    this.drawBehind(t, a, !!state.transition)
+    const behind = this.drawBehind(t, a)
+    const cutOut = !!a && !state.transition && (behind || needsMatte(state.fx.vfx))
+    this.compositor.setMatte(cutOut ? matteFrame(a.source) : null)
     this.compositor.render({ a, b, transition: state.transition, fx: state.fx, look: project.look, time: t })
     this.dirty = false
     if (this.captures.length && a) {
@@ -308,8 +318,8 @@ export class PreviewEngine {
     this.onTime(t)
   }
 
-  /** The text-behind-people layer, and where the people are in the frame for it to go behind. */
-  private drawBehind(t: number, a: LayerInput | null, transition: boolean) {
+  /** The text-behind-people layer. Returns whether there's anything on it. */
+  private drawBehind(t: number, a: LayerInput | null): boolean {
     const project = this.project!
     const shown =
       !!project.captions?.titleBehind &&
@@ -324,7 +334,7 @@ export class PreviewEngine {
       )
     if (shown || this.behindShown) this.compositor.setBehind(shown ? this.behindCanvas : null)
     this.behindShown = shown
-    this.compositor.setMatte(shown && a && !transition ? matteFrame(a.source) : null)
+    return shown
   }
 
   /** Grab the current frame as an image (for draft thumbnails). */

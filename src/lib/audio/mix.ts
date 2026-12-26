@@ -40,7 +40,7 @@ export const DEFAULT_MIX: Omit<MixOptions, 'clipBuffers' | 'voiceovers'> = {
   duck: 0.65,
 }
 
-const WHOOSH_ON: TransitionType[] = ['whip', 'zoom', 'spin', 'glitch']
+const WHOOSH_ON: TransitionType[] = ['whip', 'zoom', 'spin', 'glitch', 'push', 'slices', 'shatter', 'liquid']
 
 function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const buf = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate)

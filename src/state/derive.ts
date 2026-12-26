@@ -3,6 +3,8 @@
 
 import type { CaptionOptions } from '../lib/captions/render'
 import { getStyle } from '../lib/edit/presets'
+import { chooseTransitions } from '../lib/edit/transitions'
+import { applyStack, effectLevel } from '../lib/fx/stack'
 import type { Look } from '../lib/render/compositor'
 import type { EditPlan } from '../lib/types'
 import { captionsFor, type CaptionInputs } from './actions'
@@ -10,7 +12,8 @@ import type { Settings } from './settings'
 import type { Draft } from './store'
 
 export function lookFor(style: Draft['style'], s: Settings): Look {
-  const base = getStyle(style).look
+  const preset = getStyle(style)
+  const base = preset.look
   return {
     grade: s.grade === 'style' ? base.grade : s.grade,
     grain: s.grain === 'style' ? base.grain : s.grain,
@@ -19,9 +22,10 @@ export function lookFor(style: Draft['style'], s: Settings): Look {
     // Turned on by hand, they're drawn whatever the shape.
     letterbox: s.letterbox === 'style' ? base.letterbox && s.aspect === '16:9' : s.letterbox,
     fit: s.framing === 'style' ? (base.fit ?? 'fill') : s.framing,
-    glow: s.glow === 'style' ? (base.glow ?? 0) : s.glow,
-    leaks: s.leaks === 'style' ? (base.leaks ?? 0) : s.leaks,
-    blur: s.blur === 'style' ? (base.blur ?? 0) : s.blur,
+    glow: effectLevel(preset, s.effects, 'glow'),
+    leaks: effectLevel(preset, s.effects, 'leaks'),
+    blur: effectLevel(preset, s.effects, 'blur'),
+    tint: s.effectColor,
   }
 }
 
@@ -39,24 +43,12 @@ export function captionOptionsFor(style: Draft['style'], s: Settings): CaptionOp
 }
 
 export function renderPlan(d: Draft, state: CaptionInputs): EditPlan {
-  const k = state.settings.intensity
+  const { effects, intensity, transitions } = state.settings
+  const shots = transitions ? chooseTransitions(d.plan, transitions) : d.plan.shots
   return {
     ...d.plan,
     captions: captionsFor(d, state),
-    shots:
-      k === 1
-        ? d.plan.shots
-        : d.plan.shots.map((shot) => ({
-            ...shot,
-            fx: {
-              ...shot.fx,
-              pulse: shot.fx.pulse * k,
-              shake: shot.fx.shake * k,
-              rgb: shot.fx.rgb * k,
-              flash: Math.min(1, shot.fx.flash * k),
-              push: shot.fx.push * Math.min(1.5, k),
-            },
-          })),
+    shots: applyStack(shots, { style: getStyle(d.style), levels: effects, intensity }),
   }
 }
 

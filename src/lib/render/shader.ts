@@ -1,13 +1,21 @@
 // The whole look of an AutoClip edit is one fragment shader: framing (smart crop, blurred fill or black
 // bars), transitions between two shots, beat punches and shakes, chromatic aberration, glow, light
-// leaks, motion blur, color grade, grain, vignette, letterbox, and the caption layer on top.
+// leaks, motion blur, color grade, the effects in fx/catalog.ts, grain, vignette, letterbox, and the
+// caption layer on top. The newer transitions and the effects have files of their own.
+
+import { TRANSITIONS_GLSL } from './shader-transitions'
+import { VFX_BODY, vfxHead } from './shader-vfx'
 
 export const VERTEX = /* glsl */ `#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 `
 
-export const FRAGMENT = /* glsl */ `#version 300 es
+/**
+ * The edit shader. Most frames are one shot with no effects on it, so there's a version without any of
+ * the code for effects and transitions, and the `full` one for the frames that need it.
+ */
+export const fragment = (full: boolean) => /* glsl */ `#version 300 es
 precision highp float;
 out vec4 outColor;
 
@@ -29,7 +37,7 @@ uniform float uZoomB;
 uniform bool uHasA;
 uniform bool uHasB;
 uniform bool uHasCaption;
-uniform int uTrans;      // 0 none, 1 fade, 2 flash, 3 zoom, 4 whip, 5 glitch, 6 dip, 7 spin, 8 panels
+${full ? 'uniform int uTrans;' : 'const int uTrans = 0;'}      // see shader-transitions.ts
 uniform float uProg;
 uniform vec2 uShake;
 uniform float uRot;
@@ -54,6 +62,7 @@ uniform float uGlow;
 uniform float uLeaks;
 uniform float uLeakBurst;
 uniform float uTrail;
+uniform float uEcho;
 
 const float PI = 3.14159265;
 
@@ -62,6 +71,7 @@ float hash(vec2 p) {
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }
+${vfxHead(full)}
 
 // Where output point p (0–1, y up) lands in a source of the given size, framed to cover the output,
 // centered on the action and kept inside the frame.
@@ -155,17 +165,18 @@ vec2 panelCrop(vec2 size) {
   return vec2(min(1.0, pa), min(1.0, 1.0 / pa));
 }
 
+${TRANSITIONS_GLSL}
 vec3 composite(vec2 p) {
   float z = 1.0 + uZoom;
   if (uTrans == 0 || !uHasB) return layerA(p, z, uRgb);
   float t = clamp(uProg, 0.0, 1.0);
-  if (uTrans == 1) return mix(layerA(p, z, uRgb), layerB(p, z, uRgb), smoothstep(0.0, 1.0, t));
-  if (uTrans == 2 || uTrans == 6) {
+  if (uTrans == T_FADE) return mix(layerA(p, z, uRgb), layerB(p, z, uRgb), smoothstep(0.0, 1.0, t));
+  if (uTrans == T_FLASH || uTrans == T_DIP) {
     vec3 c = t < 0.5 ? layerA(p, z, uRgb) : layerB(p, z, uRgb);
     float w = pow(1.0 - abs(t - 0.5) * 2.0, 1.6);
-    return mix(c, uTrans == 2 ? vec3(1.0) : vec3(0.0), w);
+    return mix(c, uTrans == T_FLASH ? vec3(1.0) : vec3(0.0), w);
   }
-  if (uTrans == 3) {
+  if (uTrans == T_ZOOM) {
     // Punch into the outgoing shot, land on the incoming one zoomed and settle.
     if (t < 0.5) {
       float k = easeInOut(t * 2.0);
@@ -174,7 +185,7 @@ vec3 composite(vec2 p) {
     float k = 1.0 - easeInOut((t - 0.5) * 2.0);
     return radialBlur(p, z * (1.0 + 0.9 * k), 0.25 * k, true);
   }
-  if (uTrans == 4) {
+  if (uTrans == T_WHIP) {
     float e = easeInOut(t);
     float blur = sin(PI * t) * 0.12;
     vec3 s = vec3(0.0);
@@ -185,7 +196,7 @@ vec3 composite(vec2 p) {
     }
     return s / 9.0;
   }
-  if (uTrans == 5) {
+  if (uTrans == T_GLITCH) {
     float slice = floor(p.y * 18.0);
     float r = hash(vec2(slice, floor(uTime * 24.0)));
     float strength = sin(PI * t);
@@ -194,7 +205,7 @@ vec3 composite(vec2 p) {
     float split = 0.6 * strength;
     return showB ? layerB(q, z, uRgb + split) : layerA(q, z, uRgb + split);
   }
-  if (uTrans == 8) {
+  if (uTrans == T_PANELS) {
     // Picture in picture: the next shot opens in a panel over this one, a second panel joins it,
     // then the first grows to fill the frame.
     vec3 c = layerA(p, z, uRgb) * 0.8;
@@ -217,14 +228,14 @@ vec3 composite(vec2 p) {
     }
     return c;
   }
-  if (uTrans == 7) {
+  if (uTrans == T_SPIN) {
     float e = easeInOut(t);
     float a = t < 0.5 ? e * 1.2 : -(1.0 - e) * 1.2;
     vec2 q = rotateAround(p, a);
     float zz = z * (1.0 + sin(PI * t) * 0.6);
     return t < 0.5 ? layerA(q, zz, uRgb) : layerB(q, zz, uRgb);
   }
-  return layerA(p, z, uRgb);
+  return modernTransition(uTrans, p, z, t);
 }
 
 // Bloom: the bright parts of the picture bleed a soft glow into their surroundings.
@@ -298,24 +309,31 @@ vec3 grade(vec3 c) {
   return clamp(c, 0.0, 1.0);
 }
 
+${VFX_BODY}
 void main() {
   vec2 p = gl_FragCoord.xy / uOut;
-  vec2 q = rotateAround(p, uRot) + uShake;
-  vec3 c = composite(q);
+  vec2 q = warp(rotateAround(p, uRot) + uShake);
+  float person = uHasMatte && uTrans == T_CUT ? matteAt(q) : 0.0;
+  vec3 c = picture(q);
   c += glow(q) * uGlow * vec3(1.0, 0.92, 0.85);
   c = grade(c);
   if (uLeaks > 0.01) c = 1.0 - (1.0 - c) * (1.0 - clamp(leaks(p, uTime) * uLeaks, 0.0, 1.0));
   // Per-shot black and white, with a little extra contrast so it reads as a choice, not a fault.
   float mono = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(c, vec3(clamp((mono - 0.5) * 1.15 + 0.5, 0.0, 1.0)), clamp(uMonoMix, 0.0, 1.0));
+  // With colour pop on, the person keeps theirs.
+  float drained = clamp(uMonoMix, 0.0, 1.0) * (1.0 - person * uV[V_ISOLATE]);
+  c = mix(c, vec3(clamp((mono - 0.5) * 1.15 + 0.5, 0.0, 1.0)), drained);
+  c = behindPerson(c, q, person);
   // Text behind the people: drawn over the picture, then the people are put back on top of it. Mid
   // transition there's no single shot to cut out, so the text just sits on top.
   if (uHasBehind) {
     vec4 bt = texture(uBehind, vec2(p.x, 1.0 - p.y));
     vec3 under = c * (1.0 - bt.a) + bt.rgb;
-    float m = uHasMatte && uTrans == 0 ? matteAt(q) : 0.0;
-    c = mix(under, c, m);
+    c = mix(under, c, person);
   }
+  c = aura(c, q, person);
+  c = inTheAir(c, p, q);
+  c = printed(c, p);
   c *= 1.0 - clamp(uDim, 0.0, 1.0);
   c = mix(c, vec3(1.0), clamp(uFlash, 0.0, 1.0) * 0.85);
 
@@ -327,8 +345,12 @@ void main() {
   float g = hash(gl_FragCoord.xy + fract(uTime * 7.13) * 100.0) - 0.5;
   c += g * uGrain * 0.22;
 
+  c = tape(c, p);
+
   // Motion blur: fast movement smears into the last frame.
   if (uTrail > 0.0) c = mix(c, texture(uPrev, p).rgb, uTrail);
+  // Ghost trails: what was bright a moment ago lingers over what's here now.
+  if (uEcho > 0.0) c = mix(c, max(c, texture(uPrev, 0.5 + (p - 0.5) * 0.985).rgb), uEcho);
 
   if (p.y < uLetterbox || p.y > 1.0 - uLetterbox) c = vec3(0.0);
 

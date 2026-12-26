@@ -3,6 +3,7 @@
 // exactly what you get.
 
 import type { EditPlan, Hit, Shot, TransitionType } from '../types'
+import { HIT_TAIL, NO_VFX, vfxAt, type VfxFrame } from '../fx/levels'
 import { sourceOffset } from './speed'
 
 export interface Layer {
@@ -29,6 +30,8 @@ export interface FrameFx {
   dim: number
   /** 0–1: a light leak sweeping across on a new shot (drawn only when the look has leaks). */
   leak: number
+  /** The effects from the catalog, at this instant. */
+  vfx: VfxFrame
 }
 
 export interface FrameState {
@@ -72,7 +75,7 @@ function wobble(t: number, seed: number): number {
   return Math.sin(t * 61.3 + seed) * 0.6 + Math.sin(t * 97.1 + seed * 2.3) * 0.4
 }
 
-function hitsNear(hits: Hit[], t: number, window = 0.6): Hit[] {
+function hitsNear(hits: Hit[], t: number, window = HIT_TAIL): Hit[] {
   // Hits are sorted by time; a short linear scan around the binary-searched position is plenty.
   let lo = 0
   let hi = hits.length
@@ -92,7 +95,7 @@ export function frameAt(plan: EditPlan, t: number, clipDurations: Record<string,
     a: null,
     b: null,
     transition: null,
-    fx: { zoom: 0, shakeX: 0, shakeY: 0, rotate: 0, flash: 0, rgb: 0, mono: 0, dim: 0, leak: 0 },
+    fx: { zoom: 0, shakeX: 0, shakeY: 0, rotate: 0, flash: 0, rgb: 0, mono: 0, dim: 0, leak: 0, vfx: NO_VFX },
   }
   if (!shots.length) return none
   const i = Math.max(0, shotIndexAt(shots, t))
@@ -126,7 +129,8 @@ export function frameAt(plan: EditPlan, t: number, clipDurations: Record<string,
   let zoom = 0
   let shake = 0
   let rgb = 0
-  for (const h of hitsNear(plan.hits, t)) {
+  const hits = hitsNear(plan.hits, t)
+  for (const h of hits) {
     const dt = t - h.time
     // The picture punches in on drops, bar lines and cuts. The beats between them only nudge it:
     // a full punch on every beat reads as the frame bobbing, not as rhythm.
@@ -173,6 +177,7 @@ export function frameAt(plan: EditPlan, t: number, clipDurations: Record<string,
       dim: Math.min(1, dim),
       // Light washes over each new shot, a little before the cut lands.
       leak: i === 0 && !transition ? 0 : Math.max(decay(t - cur.start + 0.08, 0.45), next ? decay(next.start - t - 0.08, 0.12) * 0.5 : 0),
+      vfx: vfxAt(active, hits, t),
     },
   }
 }

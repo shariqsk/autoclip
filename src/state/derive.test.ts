@@ -47,7 +47,7 @@ describe('derived render state', () => {
   it('scales effects by intensity', () => {
     const p = renderPlan(draft, inputs({}, 0.5))
     expect(p.shots[0].fx.shake).toBeCloseTo(0.25)
-    expect(renderPlan(draft, inputs({}, 1)).shots).toBe(plan.shots)
+    expect(renderPlan(draft, inputs({}, 1)).shots[0].fx).toEqual(plan.shots[0].fx)
   })
 
   it('keeps the black and white and the strobe when the intensity changes', () => {
@@ -95,7 +95,7 @@ describe('effects', () => {
     const look = lookFor('hype', DEFAULT_SETTINGS)
     expect(look.fit).toBe('fill')
     expect(look.leaks).toBe(0)
-    const mine = lookFor('hype', { ...DEFAULT_SETTINGS, leaks: 0.7, glow: 0.4, blur: 0.5, framing: 'bars' })
+    const mine = lookFor('hype', { ...DEFAULT_SETTINGS, effects: { leaks: 0.7, glow: 0.4, blur: 0.5 }, framing: 'bars' })
     expect(mine).toMatchObject({ leaks: 0.7, glow: 0.4, blur: 0.5, fit: 'bars' })
   })
 })

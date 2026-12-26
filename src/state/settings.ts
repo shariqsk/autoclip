@@ -3,8 +3,9 @@
 import type { Flow } from '../lib/edit/assign'
 import type { StyleId } from '../lib/edit/presets'
 import type { LengthChoice } from '../lib/edit/window'
+import type { EffectLevels, LookFxId } from '../lib/fx/catalog'
 import type { Platform } from '../lib/share/post'
-import type { AspectId, CaptionPosition, CaptionStyle, ContentMix, FitMode, Grade, TitleAt, TitleLook } from '../lib/types'
+import type { AspectId, CaptionPosition, CaptionStyle, ContentMix, FitMode, Grade, TitleAt, TitleLook, TransitionType } from '../lib/types'
 
 export type Pace = 'slow' | 'style' | 'fast'
 /** How much longer each shot runs at each pace. */
@@ -41,9 +42,12 @@ export interface Settings {
   grain: number | 'style'
   vignette: number | 'style'
   letterbox: boolean | 'style'
-  glow: number | 'style'
-  leaks: number | 'style'
-  blur: number | 'style'
+  /** Effects you've added, turned down or removed (0). The rest follow the style. */
+  effects: EffectLevels
+  /** Colour for the aura, sparks and lightning, or null for each effect's own. */
+  effectColor: string | null
+  /** The transitions to use, or null for the style's choice. An empty list is hard cuts only. */
+  transitions: TransitionType[] | null
   /** Open on a collage of picture-in-picture panels. 'style' follows the edit style. */
   collage: boolean | 'style'
   intensity: number
@@ -98,9 +102,9 @@ export const DEFAULT_SETTINGS: Settings = {
   grain: 'style',
   vignette: 'style',
   letterbox: 'style',
-  glow: 'style',
-  leaks: 'style',
-  blur: 'style',
+  effects: {},
+  effectColor: null,
+  transitions: null,
   collage: 'style',
   intensity: 1,
   sfx: true,
@@ -156,15 +160,23 @@ export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return DEFAULT_SETTINGS
-    const saved = JSON.parse(raw) as Partial<Settings> & { fit?: FitMode; order?: string }
+    const saved = JSON.parse(raw) as Partial<Settings> & { fit?: FitMode; order?: string } & Partial<Record<LookFxId, number | 'style'>>
     // Framing used to be a plain choice; a crop was the default, anything else was picked on purpose.
     if (saved.fit && !saved.framing && saved.fit !== 'fill') saved.framing = saved.fit
     delete saved.fit
     // Shot order became flow, and moving through the footage became the default.
     delete saved.order
+    // Glow, light leaks and motion blur moved in with the other effects.
+    const effects: EffectLevels = {}
+    for (const id of ['glow', 'leaks', 'blur'] as const) {
+      const level = saved[id]
+      if (typeof level === 'number') effects[id] = level
+      delete saved[id]
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
+      effects: { ...effects, ...saved.effects },
       captions: { ...DEFAULT_SETTINGS.captions, ...saved.captions },
       voiceover: { ...DEFAULT_SETTINGS.voiceover, ...saved.voiceover },
       nameplate: { ...DEFAULT_SETTINGS.nameplate, ...saved.nameplate },

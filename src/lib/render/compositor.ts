@@ -3,9 +3,11 @@
 // WebCodecs), so both look identical.
 
 import type { FrameFx } from '../edit/timeline'
+import { VFX_IDS } from '../fx/catalog'
 import type { FitMode, Grade, TransitionType } from '../types'
 import type { Matte } from '../people/matte'
-import { FRAGMENT, VERTEX } from './shader'
+import { fragment, VERTEX } from './shader'
+import { TRANSITION_CODE } from './shader-transitions'
 
 export type FrameSource = TexImageSource
 
@@ -36,6 +38,8 @@ export interface Look {
   leaks: number
   /** 0–1 motion blur on fast movement. */
   blur: number
+  /** The colour of the aura, sparks and lightning (#rrggbb), or null for each effect's own. */
+  tint: string | null
 }
 
 export interface RenderInput {
@@ -47,18 +51,8 @@ export interface RenderInput {
   time: number
 }
 
-const TRANSITION_CODE: Record<TransitionType, number> = {
-  cut: 0,
-  fade: 1,
-  flash: 2,
-  zoom: 3,
-  whip: 4,
-  glitch: 5,
-  dip: 6,
-  spin: 7,
-  panels: 8,
-}
-const BLURRY: TransitionType[] = ['zoom', 'whip', 'spin', 'glitch']
+const BLURRY: TransitionType[] = ['zoom', 'whip', 'spin', 'glitch', 'push', 'slices']
+const ECHO = VFX_IDS.indexOf('echo')
 
 interface GradeParams {
   contrast: number
@@ -137,12 +131,25 @@ export const GRADES: Record<Grade, GradeParams & { name: string }> = {
   },
 }
 
+const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+
+/** The shader's textures, in the order of their units. */
+const SAMPLERS = ['uA', 'uB', 'uCaption', 'uPrev', 'uMatte', 'uBehind']
+/** Where the one vertex attribute lives, in both programs. */
+const POSITION = 0
+
+interface Program {
+  handle: WebGLProgram
+  uniforms: Map<string, WebGLUniformLocation | null>
+}
+
 export class Compositor {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
   private gl: WebGL2RenderingContext
-  private program: WebGLProgram
+  private plain: Program
+  private full: Program
+  private program: Program
   private textures: WebGLTexture[]
-  private uniforms = new Map<string, WebGLUniformLocation | null>()
   private captionDirty = false
   private captionSource: TexImageSource | null = null
   private prevSize = [0, 0]
@@ -161,15 +168,15 @@ export class Compositor {
     }) as WebGL2RenderingContext | null
     if (!gl) throw new Error('WebGL2 is not available in this browser.')
     this.gl = gl
-    this.program = this.link()
-    gl.useProgram(this.program)
+    this.plain = this.link(fragment(false))
+    this.full = this.link(fragment(true))
+    this.program = this.full
 
     const buf = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    const loc = gl.getAttribLocation(this.program, 'aPos')
-    gl.enableVertexAttribArray(loc)
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+    gl.enableVertexAttribArray(POSITION)
+    gl.vertexAttribPointer(POSITION, 2, gl.FLOAT, false, 0, 0)
 
     this.textures = [0, 1, 2, 3, 4, 5].map((unit) => {
       const tex = gl.createTexture()!
@@ -182,15 +189,31 @@ export class Compositor {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]))
       return tex
     })
-    gl.uniform1i(this.u('uA'), 0)
-    gl.uniform1i(this.u('uB'), 1)
-    gl.uniform1i(this.u('uCaption'), 2)
-    gl.uniform1i(this.u('uPrev'), 3)
-    gl.uniform1i(this.u('uMatte'), 4)
-    gl.uniform1i(this.u('uBehind'), 5)
+    for (const program of [this.plain, this.full]) {
+      this.use(program)
+      SAMPLERS.forEach((name, unit) => gl.uniform1i(this.u(name), unit))
+    }
   }
 
-  private link(): WebGLProgram {
+  /**
+   * Have the driver finish building the effects shader, which it otherwise leaves until the first frame
+   * that needs it: usually the drop, the worst moment to drop frames. Draws nothing.
+   */
+  warmUp() {
+    const gl = this.gl
+    this.use(this.full)
+    gl.viewport(0, 0, 1, 1)
+    gl.colorMask(false, false, false, false)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.colorMask(true, true, true, true)
+  }
+
+  private use(program: Program) {
+    this.program = program
+    this.gl.useProgram(program.handle)
+  }
+
+  private link(source: string): Program {
     const gl = this.gl
     const compile = (type: number, src: string) => {
       const s = gl.createShader(type)!
@@ -201,15 +224,17 @@ export class Compositor {
     }
     const p = gl.createProgram()!
     gl.attachShader(p, compile(gl.VERTEX_SHADER, VERTEX))
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, FRAGMENT))
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, source))
+    gl.bindAttribLocation(p, POSITION, 'aPos')
     gl.linkProgram(p)
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Shader link error: ${gl.getProgramInfoLog(p)}`)
-    return p
+    return { handle: p, uniforms: new Map() }
   }
 
   private u(name: string): WebGLUniformLocation | null {
-    if (!this.uniforms.has(name)) this.uniforms.set(name, this.gl.getUniformLocation(this.program, name))
-    return this.uniforms.get(name)!
+    const { handle, uniforms } = this.program
+    if (!uniforms.has(name)) uniforms.set(name, this.gl.getUniformLocation(handle, name))
+    return uniforms.get(name)!
   }
 
   resize(width: number, height: number) {
@@ -258,7 +283,7 @@ export class Compositor {
     const gl = this.gl
     const { width, height } = this.canvas
     gl.viewport(0, 0, width, height)
-    gl.useProgram(this.program)
+    this.use(input.transition || input.fx.vfx.levels.some((v) => v > 0) ? this.full : this.plain)
     gl.uniform2f(this.u('uOut'), width, height)
 
     const setLayer = (unit: number, layer: LayerInput | null, suffix: 'A' | 'B') => {
@@ -311,25 +336,42 @@ export class Compositor {
     gl.uniform1f(this.u('uGlow'), input.look.glow)
     gl.uniform1f(this.u('uLeaks'), input.look.leaks)
     gl.uniform1f(this.u('uLeakBurst'), input.look.leaks > 0 ? fx.leak : 0)
-    gl.uniform1f(this.u('uTrail'), this.trail(input))
+    gl.uniform1fv(this.u('uV'), fx.vfx.levels)
+    gl.uniform1f(this.u('uHitAge'), fx.vfx.hitAge)
+    gl.uniform1f(this.u('uBeat'), fx.vfx.beat)
+    const tint = input.look.tint
+    gl.uniform1i(this.u('uHasTint'), tint ? 1 : 0)
+    if (tint) gl.uniform3fv(this.u('uTint'), rgbOf(tint))
+    const step = this.sinceLast(input)
+    gl.uniform1f(this.u('uTrail'), this.trail(input, step))
+    // Each ghost fades by the same amount a second, whatever the frame rate.
+    const echo = fx.vfx.levels[ECHO]
+    gl.uniform1f(this.u('uEcho'), step && echo > 0 ? Math.pow(0.55 + 0.33 * echo, step * 30) : 0)
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    if (input.look.blur > 0) this.keepFrame(width, height)
+    if (input.look.blur > 0 || echo > 0) this.keepFrame(width, height)
     this.last = { key: input.a?.key, time: input.time }
   }
 
   /**
-   * How much of the last frame to blend in: more for fast movement, punches and whips. Weighted for
-   * the time since that frame, so the preview (60 Hz) and an export (24–60 fps) smear alike, and off
-   * on a cut, a seek or a repaint of the same instant.
+   * Seconds since the last frame drawn, when this one carries on from it; zero on a cut, a seek or a
+   * repaint of the same instant, where nothing should smear across.
    */
-  private trail(input: RenderInput): number {
-    const blur = input.look.blur
+  private sinceLast(input: RenderInput): number {
     const last = this.last
-    if (blur <= 0 || !last || !input.a || input.a.key !== last.key) return 0
+    if (!last || !input.a || input.a.key !== last.key) return 0
     if (this.prevSize[0] !== this.canvas.width || this.prevSize[1] !== this.canvas.height) return 0
-    const dt = input.time - last.time
-    if (dt <= 0 || dt > 0.1) return 0
+    const step = input.time - last.time
+    return step > 0 && step <= 0.1 ? step : 0
+  }
+
+  /**
+   * How much of the last frame to blend in: more for fast movement, punches and whips. Weighted for
+   * the time since that frame, so the preview (60 Hz) and an export (24–60 fps) smear alike.
+   */
+  private trail(input: RenderInput, step: number): number {
+    const blur = input.look.blur
+    if (blur <= 0 || !input.a || !step) return 0
     const fx = input.fx
     const moving =
       // Motion is relative to the clip; only the busier half of it smears.
@@ -339,7 +381,7 @@ export class Compositor {
       (input.transition && BLURRY.includes(input.transition.type) ? 0.6 : 0)
     // The new frame always stays the stronger one; the smear trails behind it.
     const perFrame = blur * Math.min(0.55, moving)
-    return Math.pow(perFrame, dt * 30)
+    return Math.pow(perFrame, step * 30)
   }
 
   /** Copy what was just drawn into the motion-blur texture. */
@@ -357,6 +399,6 @@ export class Compositor {
 
   dispose() {
     for (const t of this.textures) this.gl.deleteTexture(t)
-    this.gl.deleteProgram(this.program)
+    for (const p of [this.plain, this.full]) this.gl.deleteProgram(p.handle)
   }
 }

@@ -2,9 +2,10 @@
 // mood, how the build tightens, what happens on the drop, how the action is cut after it and how it
 // ends. The planner reads these; nothing else is style-specific.
 
-import type { CaptionStyle, FitMode, Grade, SpeedRamp, TitleLook, TransitionType } from '../types'
+import type { CaptionStyle, FitMode, Grade, SpeedRamp, TitleLook, TransitionType, VfxId } from '../types'
 
-export type BuiltInStyleId = 'hype' | 'rush' | 'phonk' | 'velocity' | 'cinematic' | 'lyric' | 'spotlight' | 'smooth' | 'throwback'
+export type BuiltInStyleId =
+  'hype' | 'anime' | 'villain' | 'rush' | 'phonk' | 'velocity' | 'cinematic' | 'lyric' | 'spotlight' | 'smooth' | 'throwback'
 
 /** How the styles are grouped for picking: by the feeling of the edit. Learned styles are 'mine'. */
 export type StyleGroup = 'hype' | 'cinematic' | 'chill' | 'mine'
@@ -64,6 +65,8 @@ export interface StylePreset {
   fx: { pulse: number; shake: number; rgb: number; flash: number; push: number }
   /** Speed ramps on flurry shots long enough to feel them. */
   velocity: boolean
+  /** Visual effects the style brings, 0–1 each (see fx/catalog.ts). */
+  vfx?: Partial<Record<VfxId, number>>
   look: {
     grade: Grade
     grain: number
@@ -97,7 +100,7 @@ export const STYLES: StylePreset[] = [
     intro: { beats: 8, speed: 0.7, mono: 1, transition: { cut: 4, flash: 1, dip: 1 } },
     build: { bars: 2, pattern: [2, 2, 1, 1, 1, 0.5, 0.5], strobe: 0.7 },
     hero: { beats: 4, speed: { kind: 'freeze', from: 0.4, at: 0.42 }, transition: { flash: 6, glitch: 2 } },
-    flurry: { bars: 8, choices: [1, 2, 2], transition: { cut: 12, zoom: 1, flash: 1 } },
+    flurry: { bars: 8, choices: [1, 2, 2], transition: { cut: 8, zoom: 1, flash: 1, shatter: 1, push: 1 } },
     ride: { choices: [2, 4], transition: { cut: 6, whip: 1, zoom: 1 } },
     outro: { beats: 8, speed: 0.6, fade: 1.2 },
     coldOpen: true,
@@ -106,8 +109,55 @@ export const STYLES: StylePreset[] = [
     minShot: 0.4,
     fx: { pulse: 0.07, shake: 0.7, rgb: 0.45, flash: 0.9, push: 0.05 },
     velocity: false,
+    vfx: { impact: 0.7, aura: 0.7, burst: 0.4, embers: 0.35 },
     look: { grade: 'punch', grain: 0.14, vignette: 0.4, letterbox: false },
     captions: 'impact',
+  },
+  {
+    id: 'anime',
+    group: 'hype',
+    name: 'Anime',
+    tagline: 'Impact frames, speed lines and shockwaves on every big hit',
+    bestFor: 'Fights, knockouts, anything that lands hard',
+    intro: { beats: 4, speed: 0.75, mono: 0, transition: { cut: 3, slices: 1 } },
+    build: { bars: 2, pattern: [2, 2, 1, 1, 0.5, 0.5, 0.5, 0.5], strobe: 0.4 },
+    hero: { beats: 4, speed: { kind: 'freeze', from: 0.35, at: 0.35 }, transition: { shatter: 3, flash: 2 } },
+    flurry: { bars: 8, choices: [1, 1, 2], transition: { cut: 8, slices: 2, zoom: 1, shatter: 1 } },
+    ride: { choices: [2, 4], transition: { cut: 5, slices: 1, zoom: 1 } },
+    outro: { beats: 4, speed: 0.6, fade: 0.8 },
+    coldOpen: true,
+    hitCuts: { everyBars: 1 },
+    transitionBeats: 0.45,
+    minShot: 0.3,
+    fx: { pulse: 0.07, shake: 0.9, rgb: 0.2, flash: 0.8, push: 0.05 },
+    velocity: true,
+    vfx: { impact: 1, speedlines: 0.9, shockwave: 0.7, aura: 0.6, burst: 0.4 },
+    look: { grade: 'punch', grain: 0.04, vignette: 0.25, letterbox: false, glow: 0.2 },
+    captions: 'impact',
+  },
+  {
+    id: 'villain',
+    group: 'cinematic',
+    name: 'Villain',
+    tagline: 'Slow, dark and smoky, then the drop turns everything red',
+    bestFor: 'Menacing walkouts, rivals, cold finishes',
+    intro: { beats: 8, speed: 0.55, mono: 0.85, transition: { luma: 2, dip: 1, cut: 2 } },
+    build: { bars: 2, pattern: [4, 2, 1, 1], strobe: 0.5 },
+    hero: { beats: 4, speed: { kind: 'freeze', from: 0.35, at: 0.45 }, transition: { flash: 2, burn: 2 } },
+    flurry: { bars: 8, choices: [1, 2, 2], transition: { cut: 7, luma: 1, glitch: 1, burn: 1 } },
+    ride: { choices: [2, 4], transition: { cut: 4, luma: 2 } },
+    outro: { beats: 8, speed: 0.5, fade: 2 },
+    coldOpen: false,
+    hitCuts: { everyBars: 2 },
+    transitionBeats: 0.6,
+    minShot: 0.45,
+    fx: { pulse: 0.05, shake: 0.6, rgb: 0.3, flash: 0.5, push: 0.08 },
+    velocity: false,
+    vfx: { duotone: 0.85, smoke: 0.55, spotlight: 0.5, impact: 0.6, lightning: 0.35 },
+    look: { grade: 'bleach', grain: 0.18, vignette: 0.6, letterbox: false },
+    captions: 'impact',
+    title: 'spread',
+    titleBehind: true,
   },
   {
     id: 'rush',
@@ -118,7 +168,7 @@ export const STYLES: StylePreset[] = [
     intro: { beats: 2, speed: 1, mono: 0, transition: { cut: 3, zoom: 1 } },
     build: { bars: 1, pattern: [1, 1, 0.5, 0.5], strobe: 0.3 },
     hero: { beats: 2, speed: { kind: 'velocity', fast: 1.8, slow: 0.35 }, transition: { zoom: 3, flash: 2 } },
-    flurry: { bars: 8, choices: [1, 1, 2], transition: { cut: 8, zoom: 2, whip: 2 } },
+    flurry: { bars: 8, choices: [1, 1, 2], transition: { cut: 8, zoom: 2, whip: 2, push: 2, slices: 1 } },
     ride: { choices: [1, 2], transition: { cut: 5, whip: 2, zoom: 1 } },
     outro: { beats: 4, speed: 0.85, fade: 0.8 },
     coldOpen: true,
@@ -127,6 +177,7 @@ export const STYLES: StylePreset[] = [
     minShot: 0.22,
     fx: { pulse: 0.06, shake: 0.5, rgb: 0.2, flash: 0.5, push: 0.04 },
     velocity: true,
+    vfx: { burst: 0.6, shockwave: 0.5, speedlines: 0.35 },
     look: { grade: 'punch', grain: 0.06, vignette: 0.3, letterbox: false, blur: 0.7, glow: 0.15 },
     captions: 'stack',
     titleBehind: true,
@@ -140,7 +191,7 @@ export const STYLES: StylePreset[] = [
     intro: { beats: 4, speed: 0.8, mono: 1, transition: { cut: 4, glitch: 1 } },
     build: { bars: 2, pattern: [1, 1, 1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5], strobe: 1 },
     hero: { beats: 2, speed: { kind: 'freeze', from: 0.35, at: 0.5 }, transition: { glitch: 4, flash: 4 } },
-    flurry: { bars: 8, choices: [1, 1, 2], transition: { cut: 10, glitch: 2, flash: 1 } },
+    flurry: { bars: 8, choices: [1, 1, 2], transition: { cut: 9, glitch: 2, flash: 1, slices: 2 } },
     ride: { choices: [1, 2], transition: { cut: 6, glitch: 2 } },
     outro: { beats: 4, speed: 0.7, fade: 0.8 },
     coldOpen: true,
@@ -149,6 +200,7 @@ export const STYLES: StylePreset[] = [
     minShot: 0.22,
     fx: { pulse: 0.09, shake: 1, rgb: 0.9, flash: 1, push: 0.02 },
     velocity: false,
+    vfx: { impact: 1, bulge: 0.6, echo: 0.35 },
     look: { grade: 'mono', grain: 0.22, vignette: 0.55, letterbox: false },
     captions: 'glitch',
   },
@@ -161,7 +213,7 @@ export const STYLES: StylePreset[] = [
     intro: { beats: 4, speed: 1, mono: 0, transition: { cut: 3, zoom: 2 } },
     build: { bars: 2, pattern: [2, 2, 2, 1, 1], strobe: 0.2 },
     hero: { beats: 4, speed: { kind: 'velocity', fast: 1.8, slow: 0.3 }, transition: { zoom: 4, flash: 2 } },
-    flurry: { bars: 8, choices: [2, 2, 4], transition: { cut: 5, zoom: 3, whip: 2 } },
+    flurry: { bars: 8, choices: [2, 2, 4], transition: { cut: 5, zoom: 3, whip: 2, spin: 1, push: 1 } },
     ride: { choices: [2, 4], transition: { cut: 4, zoom: 2, whip: 2 } },
     outro: { beats: 4, speed: 0.8, fade: 0.8 },
     coldOpen: false,
@@ -170,6 +222,7 @@ export const STYLES: StylePreset[] = [
     minShot: 0.5,
     fx: { pulse: 0.05, shake: 0.25, rgb: 0.25, flash: 0.6, push: 0.03 },
     velocity: true,
+    vfx: { echo: 0.45, burst: 0.5 },
     look: { grade: 'teal-orange', grain: 0.08, vignette: 0.3, letterbox: false },
     captions: 'pop',
   },
@@ -183,7 +236,7 @@ export const STYLES: StylePreset[] = [
     build: { bars: 2, pattern: [4, 2, 2], strobe: 0 },
     hero: { beats: 8, speed: { kind: 'constant', speed: 0.5 }, transition: { dip: 3, flash: 2 } },
     flurry: { bars: 8, choices: [2, 4], transition: { cut: 5, fade: 2 } },
-    ride: { choices: [4, 8], transition: { cut: 3, fade: 3 } },
+    ride: { choices: [4, 8], transition: { cut: 3, fade: 2, luma: 2 } },
     outro: { beats: 8, speed: 0.6, fade: 2 },
     coldOpen: false,
     hitCuts: { everyBars: 4 },
@@ -191,6 +244,7 @@ export const STYLES: StylePreset[] = [
     minShot: 1,
     fx: { pulse: 0.015, shake: 0.08, rgb: 0, flash: 0.35, push: 0.07 },
     velocity: false,
+    vfx: { flare: 0.45 },
     look: { grade: 'teal-orange', grain: 0.1, vignette: 0.45, letterbox: true },
     captions: 'clean',
   },
@@ -204,7 +258,7 @@ export const STYLES: StylePreset[] = [
     build: { bars: 1, pattern: [2, 2, 1, 1], strobe: 0 },
     hero: { beats: 4, speed: { kind: 'constant', speed: 0.7 }, transition: { flash: 3, fade: 2 } },
     flurry: { bars: 8, choices: [2, 2, 4], transition: { cut: 5, fade: 2 } },
-    ride: { choices: [2, 4], transition: { cut: 4, fade: 2 } },
+    ride: { choices: [2, 4], transition: { cut: 4, fade: 1, luma: 2 } },
     outro: { beats: 8, speed: 0.8, fade: 1.5 },
     coldOpen: false,
     hitCuts: { everyBars: 4 },
@@ -234,6 +288,7 @@ export const STYLES: StylePreset[] = [
     minShot: 0.5,
     fx: { pulse: 0.04, shake: 0.3, rgb: 0.25, flash: 0.6, push: 0.04 },
     velocity: false,
+    vfx: { spotlight: 0.8, smoke: 0.4 },
     look: { grade: 'bleach', grain: 0.12, vignette: 0.6, letterbox: false, fit: 'bars' },
     captions: 'impact',
     title: 'spread',
@@ -249,7 +304,7 @@ export const STYLES: StylePreset[] = [
     build: { bars: 1, pattern: [2, 1, 1], strobe: 0 },
     hero: { beats: 4, speed: { kind: 'constant', speed: 1 }, transition: { whip: 3, zoom: 3 } },
     flurry: { bars: 8, choices: [2, 4], transition: { cut: 4, whip: 3, fade: 1 } },
-    ride: { choices: [4], transition: { cut: 3, whip: 3 } },
+    ride: { choices: [4], transition: { cut: 3, whip: 2, push: 2, liquid: 1 } },
     outro: { beats: 4, speed: 0.9, fade: 1 },
     coldOpen: false,
     hitCuts: { everyBars: 2 },
@@ -271,7 +326,7 @@ export const STYLES: StylePreset[] = [
     build: { bars: 1, pattern: [2, 2], strobe: 0 },
     hero: { beats: 4, speed: { kind: 'constant', speed: 0.8 }, transition: { flash: 3, fade: 2 } },
     flurry: { bars: 8, choices: [2, 4], transition: { cut: 4, fade: 3 } },
-    ride: { choices: [4, 8], transition: { fade: 3, dip: 1 } },
+    ride: { choices: [4, 8], transition: { fade: 2, dip: 1, burn: 2 } },
     outro: { beats: 8, speed: 0.8, fade: 2 },
     coldOpen: false,
     hitCuts: { everyBars: 4 },
@@ -279,6 +334,7 @@ export const STYLES: StylePreset[] = [
     minShot: 1,
     fx: { pulse: 0.02, shake: 0.1, rgb: 0.1, flash: 0.5, push: 0.05 },
     velocity: false,
+    vfx: { vhs: 0.45 },
     look: { grade: 'vintage', grain: 0.35, vignette: 0.5, letterbox: false },
     captions: 'typewriter',
   },
@@ -305,4 +361,12 @@ export const TRANSITION_NAMES: Record<TransitionType, string> = {
   dip: 'Dip to black',
   spin: 'Spin',
   panels: 'Picture in picture',
+  push: 'Push up',
+  slices: 'Slices',
+  iris: 'Iris',
+  burn: 'Film burn',
+  pixels: 'Pixelate',
+  liquid: 'Liquid',
+  shatter: 'Shatter',
+  luma: 'Shadow wipe',
 }

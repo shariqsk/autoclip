@@ -52,6 +52,9 @@ export interface SongAnalysis {
   peaks: number[]
 }
 
+/** What the edit is about (see lib/edit/story.ts). */
+export type StoryId = 'classic' | 'comeback' | 'downfall' | 'aura' | 'rise'
+
 export type ClipKind = 'video' | 'image'
 
 /** What we learned from looking at (and listening to) one clip. */
@@ -105,13 +108,53 @@ export interface Clip {
   share?: number
 }
 
-export type TransitionType = 'cut' | 'fade' | 'flash' | 'zoom' | 'whip' | 'glitch' | 'dip' | 'spin' | 'panels'
+export type TransitionType =
+  | 'cut'
+  | 'fade'
+  | 'flash'
+  | 'zoom'
+  | 'whip'
+  | 'glitch'
+  | 'dip'
+  | 'spin'
+  | 'panels'
+  | 'push'
+  | 'slices'
+  | 'iris'
+  | 'burn'
+  | 'pixels'
+  | 'liquid'
+  | 'shatter'
+  | 'luma'
 
 export interface Transition {
   type: TransitionType
   /** Seconds. Centered on the cut: half before, half after. */
   duration: number
+  /** Picked for this shot by hand: the edit's choice of transitions leaves it alone. */
+  byHand?: boolean
 }
+
+/** Visual effects drawn over or around the picture (see fx/catalog.ts). */
+export type VfxId =
+  | 'impact'
+  | 'shockwave'
+  | 'burst'
+  | 'bulge'
+  | 'speedlines'
+  | 'aura'
+  | 'spotlight'
+  | 'isolate'
+  | 'lightning'
+  | 'embers'
+  | 'smoke'
+  | 'rain'
+  | 'echo'
+  | 'flare'
+  | 'vhs'
+  | 'halftone'
+  | 'duotone'
+  | 'mirror'
 
 /** How playback speed changes across a shot. */
 export type SpeedRamp =
@@ -140,6 +183,9 @@ export interface ShotFx {
   strobe?: number
 }
 
+/** What a shot should feel like: beaten, quiet, posed, in the thick of it, or winning. */
+export type Mood = 'low' | 'calm' | 'aura' | 'fight' | 'triumph'
+
 /** Where a shot sits in the edit's arc. */
 export type ShotPhase = 'tease' | 'intro' | 'build' | 'hero' | 'flurry' | 'ride' | 'outro'
 
@@ -155,6 +201,10 @@ export interface Shot {
   /** Transition from the previous shot into this one. */
   transition: Transition
   fx: ShotFx
+  /** `fx` was set by hand: the effect stack leaves it alone. */
+  fxByHand?: boolean
+  /** Visual effects, 0–1. In a plan, only the ones set by hand; in a rendered plan, all of them. */
+  vfx?: Partial<Record<VfxId, number>>
   /** The beat-sync reason, shown in the director's view. */
   reason: string
   /** Locked shots survive a remix. */
@@ -162,6 +212,8 @@ export interface Shot {
   /** The energy of the music under this shot, 0–1. */
   energy: number
   phase?: ShotPhase
+  /** What the story wants here. */
+  mood?: Mood
 }
 
 /** A rhythmic accent inside the edit: drives zoom punches, shakes and flashes. */
@@ -209,6 +261,8 @@ export interface EditPlan {
   bpm?: number
   /** Seconds of fade to black at the very end. */
   fadeOut?: number
+  /** The story it was cut to tell. */
+  story?: StoryId
 }
 
 export type AspectId = '9:16' | '16:9' | '1:1' | '4:5'
@@ -216,6 +270,13 @@ export type AspectId = '9:16' | '16:9' | '1:1' | '4:5'
 export type FitMode = 'fill' | 'blur' | 'bars'
 
 export type Grade = 'none' | 'punch' | 'teal-orange' | 'mono' | 'warm' | 'cold' | 'vintage' | 'neon' | 'bleach'
+
+/** How a face looks, 0–1 each: upset, happy, or set and unreadable. */
+export interface Expression {
+  sad: number
+  happy: number
+  steely: number
+}
 
 /** One face seen in one sampled frame of a clip. */
 export interface FaceSighting {
@@ -227,6 +288,8 @@ export interface FaceSighting {
   score: number
   /** 128-number identity fingerprint: near for the same person, far for different people. */
   descriptor: Float32Array
+  /** Absent in projects searched before expressions were read. */
+  expression?: Expression
   /** The person it was grouped into, once people are found. */
   personId?: string
 }

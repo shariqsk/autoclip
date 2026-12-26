@@ -73,15 +73,13 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 - The point of action is tracked through each clip, so vertical edits reframe to follow it.
 - Mark a clip as **Hero** to save it for the drop, or **Bench** it.
 
-**Eleven styles**
+**Nine styles**
 
 | Style         | For                                                     | Feel                                                               |
 | ------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
 | **Aura**      | Highlight reels, tributes, sports, anything with a peak | A black-and-white intro, then colour slams in on the big moment    |
-| **Anime**     | Fights, knockouts, anything that lands hard             | Impact frames, speed lines and shockwaves on every big hit         |
-| **Villain**   | Menacing walkouts, rivals, cold finishes                | Slow, dark and smoky, then the drop turns everything red           |
 | **Rush**      | Highlight mixtapes, sports, anything fast               | Rapid cuts, motion blur and big stacked lyrics                     |
-| **Phonk**     | Aggressive sports edits, cars, gym                      | Cowbell cuts, RGB splits and hard shakes, all in black and white   |
+| **Phonk**     | Aggressive sports edits, cars, gym                      | Cowbell cuts and hard hits: near black, then crows on the drop     |
 | **Velocity**  | Skate, dance, cars, anything with motion                | Speed ramps that slow on the hit and rip back up                   |
 | **Cinematic** | Trailers, retirement tributes, travel films             | Letterbox, slow pushes and a hero shot that breathes               |
 | **Lyric**     | Song edits, tributes, emotional moments                 | Light leaks, glow and the lyrics written in, word by word          |
@@ -99,15 +97,32 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 
 Every shot gets a mood, read from movement, light, shot types and the expressions on people's faces (all on your device), and the quiet ones are held long enough to land.
 
-**Effects.** 28 of them, each sampled live on your own footage in the **Effects** tab. Tap to add or remove one, slide to set how much, or start from a pack (Aura farm, Anime, Storm, Villain, Old tape, Comic) and change what you like. Nothing you do there moves a cut.
+**Packs.** A pack is a whole look: one colour treatment, one kind of light and a few ideas that belong together, directed across the edit. The drop gets the signature, every big moment after it gets a different idea from the last, and the shots in between are left to breathe. The style picks one for you, or choose in the **Effects** tab:
 
-- **On the hits:** impact frames, shockwave, zoom burst, lens punch, speed lines, beat punch, camera shake, RGB split, white flash, strobe.
-- **On the person:** an aura burning around them, a spotlight, colour pop. They're cut out of every frame on your device.
+| Pack              | What happens                                                            |
+| ----------------- | ----------------------------------------------------------------------- |
+| **Metamorphosis** | Violet dusk, a line of light, and butterflies pouring out of the drop   |
+| **Divine**        | Black and gold: wings, a halo, and someone turning to metal             |
+| **Phantom**       | Cold and nearly black: crows, burning eyes, a shadow with a face        |
+| **Ignite**        | Amber light and real heat: fire on their hands, then the whole room     |
+| **After dark**    | Deep blue night, neon tube light, and movement that leaves a trace      |
+| **In bloom**      | Soft light and drifting blossom, for the ones that should hurt a little |
+| **Raw**           | Colour, cuts and camera. Nothing drawn on top                           |
+| **Home video**    | Found footage: tape colour, leaks of light, memories out of order       |
+
+**Effects.** 38 of them, each sampled live on your own footage. Tap to add or remove one, slide to set how much. Nothing you do there moves a cut.
+
+- **From the person:** butterflies, wings, crows, blossom, a halo, burning eyes, fists of fire. They come out from behind them and stay with them as they move.
+- **Change the person:** an aura, a neon outline, shadow clones, a gold statue, a shadow form, dust.
+- **Change the world:** a galaxy or an inferno behind them, a spotlight, colour pop.
+- **On the hits:** shockwave, zoom burst, lens punch, beat punch, camera shake, RGB split, white flash, strobe.
 - **In the air:** lightning, embers, smoke, rain.
 - **Light and motion:** ghost trails, anamorphic flare, glow, light leaks, motion blur, slow push.
-- **Whole screen:** VHS, comic, blood red (or any colour), mirror, black-and-white intro.
+- **Whole screen:** VHS, mirror, black-and-white intro.
 
-**Transitions.** Flash, zoom punch, whip pan, spin, push, glitch, slices, shatter, film burn, liquid, shadow wipe, iris, pixelate, crossfade and dip to black. Let the style choose, tick the ones you want, or go with hard cuts only.
+**Transitions.** Step out (they stay in the frame while the world changes behind them), a swarm of butterflies or crows, zoom through, whip pan, push, spin, glitch, film burn, shadow wipe, flash, crossfade and dip to black. Let the pack choose, tick the ones you want, or go with hard cuts only.
+
+**Slow motion.** Saved for the drop, and only when something is moving and the footage has the frames for it. The **Story** tab turns it off, or lets the style use it wherever it likes.
 
 **Start to end.** The edit moves through your footage the way it was shot: clip by clip in the order they sit in the bin, and forward through each one, with the strongest moment nearby saved for the drop. A moment is never shown twice while there's fresh footage, and a shot never stops just short of the action it was building to. Prefer the biggest moments on the biggest hits, wherever they come from? Switch **Flow** to **Best on the hits**.
 
@@ -142,10 +157,10 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 **Sound**
 
 - **The announcer:** type a line and a Kokoro voice reads it on your device, as an opener or timed to finish right as the drop hits, with the music ducked under it.
-- Synthesized whooshes on whip and zoom transitions and a sub hit with a reverse swell on every drop.
+- Synthesized whooshes on fast transitions and a sub hit with a reverse swell on every drop.
 - Optionally the clips' own sound under the drop, following the speed ramps.
 
-**Look:** nine grades (natural, punchy, teal and orange, black and white, golden hour, ice, faded film, neon, bleach), film grain, vignette and letterbox. Every effect is rendered on the GPU by one WebGL shader shared by the preview and the export, so what you see is what you get.
+**Look:** fourteen grades (natural, punchy, teal and orange, black and white, golden hour, ice, faded film, neon, bleach, onyx, dusk, night, ember, mist), film grain, vignette and letterbox. Every effect is rendered on the GPU by one WebGL shader shared by the preview and the export, so what you see is what you get.
 
 **Export:** one-click presets for TikTok/Reels/Shorts, YouTube, Instagram feed and a 4K60 master, or set resolution (up to 4K), frame rate (24/30/60) and quality by hand. H.264 + AAC MP4, encoded in a few seconds on your hardware. Captions as `.srt` and the soundtrack as `.wav` too.
 
@@ -247,10 +262,10 @@ src/
     ├── audio/              FFT, features, tempo and beats, structure and drops, mix, WAV
     ├── video/              frame metrics, cut detection, clip analysis, moments
     ├── learn/              reading reference edits and learning a style from them
-    ├── people/             finding faces and reading their expressions, grouping them into people, where the cast is on screen
+    ├── people/             finding faces and reading their expressions, grouping them into people, where the cast is on screen, cutting out and following whoever an effect is on
     ├── content/            reading shot types (big moments, action, b-roll…) with CLIP
     ├── edit/               styles, window, arc planner (slots), stories and moods, footage matching, transitions, plan, speed ramps, timeline, hand edits
-    ├── fx/                 the effect catalogue, packs, and how strong each one is at any instant
+    ├── fx/                 the effect catalogue, packs, how strong each one is at any instant, and the things that fly (objects)
     ├── render/             WebGL shader and compositor, live preview, MP4 export
     ├── captions/           parsing (SRT/LRC/words), six animated styles, nameplate
     ├── ml/                 model list and worker clients
@@ -265,6 +280,8 @@ src/
 - **Flashes aren't cuts.** A cut has to stay changed; a frame that jumps away and comes straight back is a flash.
 - **One shader, two pipelines.** The live preview feeds `<video>` frames and the exporter feeds WebCodecs frames into the same WebGL2 compositor, so effects match exactly. Decoders open just before a shot's first frame and close after its last, so cuts don't wait and memory stays flat.
 - **Effects are paint, not edits.** The plan keeps only what the style and your hand edits decided. Effects and picked transitions go on when a frame is drawn, and frames without any use a shader with none of that code in it.
+- **Cut-outs that hold still.** A segmenter redraws a person's outline a little differently on every frame, and a glow makes that obvious. AutoClip points the model at what's on screen, pulls its answer onto the edges in the picture, keeps it where the picture hasn't changed, and rides over the frames where it blinks.
+- **The same flight every time.** Everything that flies is worked out from the time alone, so scrubbing, the preview and the export all show the same butterflies.
 - **Lazy everything.** The encoder, Whisper and Kokoro load only when used; the main bundle is about 400 kB.
 
 ## Browser support
@@ -277,13 +294,14 @@ AutoClip stands on open models and open-source software.
 
 **Models** (downloaded on first use, then cached; they run on your device)
 
-| Model                                                                                                                                 | By                              | Used for                            | License            |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------- | ------------------ |
-| [Whisper](https://github.com/openai/whisper) (Tiny, Base, Small, with word timestamps)                                                | OpenAI                          | Lyric captions                      | MIT                |
-| [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)                                                                               | hexgrad                         | The announcer voice                 | Apache 2.0         |
-| [ONNX conversions](https://huggingface.co/onnx-community)                                                                             | Hugging Face onnx-community     | Browser-ready versions of the above | Same as each model |
-| [CLIP ViT-B/32](https://github.com/openai/CLIP) (8-bit image encoder)                                                                 | OpenAI                          | Reading shot types for the mix      | MIT                |
-| [SSD MobileNet v1, 68-point landmarks, face recognition and expressions](https://github.com/vladmandic/face-api) (ships with the app) | Vincent Mühler, Vladimir Mandic | Finding the cast, reading moods     | MIT                |
+| Model                                                                                                                                 | By                              | Used for                                            | License            |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------- | ------------------ |
+| [Whisper](https://github.com/openai/whisper) (Tiny, Base, Small, with word timestamps)                                                | OpenAI                          | Lyric captions                                      | MIT                |
+| [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)                                                                               | hexgrad                         | The announcer voice                                 | Apache 2.0         |
+| [ONNX conversions](https://huggingface.co/onnx-community)                                                                             | Hugging Face onnx-community     | Browser-ready versions of the above                 | Same as each model |
+| [CLIP ViT-B/32](https://github.com/openai/CLIP) (8-bit image encoder)                                                                 | OpenAI                          | Reading shot types for the mix                      | MIT                |
+| [SSD MobileNet v1, 68-point landmarks, face recognition and expressions](https://github.com/vladmandic/face-api) (ships with the app) | Vincent Mühler, Vladimir Mandic | Finding the cast, reading moods                     | MIT                |
+| [Selfie segmenter and pose landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (ship with the app)     | Google MediaPipe                | Cutting out and following the person effects are on | Apache 2.0         |
 
 **Software:** [Mediabunny](https://mediabunny.dev) (MPL 2.0) for WebCodecs decoding and MP4 muxing, [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0), [kokoro-js](https://github.com/hexgrad/kokoro) (Apache 2.0), [ONNX Runtime Web](https://onnxruntime.ai) (MIT), [face-api](https://github.com/vladmandic/face-api) and TensorFlow.js (MIT, Apache 2.0), React, Vite, Tailwind CSS, [Lucide](https://lucide.dev) (ISC) and [Electron](https://www.electronjs.org) (MIT).
 

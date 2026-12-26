@@ -244,7 +244,8 @@ vec3 printed(vec3 c, vec2 p) {
     c = mix(c, l < 0.07 ? vec3(0.03, 0.03, 0.06) : ink, uV[V_HALFTONE]);
   }
   if (uV[V_SPEEDLINES] > 0.01) c = mix(c, vec3(1.0), speedLines(p) * uV[V_SPEEDLINES] * smoothstep(0.4, 0.15, uHitAge));
-  if (uV[V_IMPACT] > 0.01 && uHitAge < 0.13) {
+  // Halfway through a flash or a dip there's no picture to draw.
+  if (uV[V_IMPACT] > 0.01 && uHitAge < 0.13 && uTrans != T_FLASH && uTrans != T_DIP) {
     // White on black, then black on white, then gone: two drawings, each held for a couple of frames.
     // The line between them follows the picture, so a dark scene doesn't come out blank.
     float level = 0.0;

@@ -1,6 +1,9 @@
 // Autosave. The whole project (the song and clip files themselves, their analyses, every take and the
 // captions) is kept in the browser's IndexedDB, so closing the tab loses nothing. It never leaves the
 // device. One project is kept; starting a new one replaces it.
+//
+// Media files are kept in a store of their own and written once: the browser copies a file every time it
+// is saved, and a project is saved after every change.
 
 import { decodeAudioFile } from '../lib/audio/decode'
 import { setSongFile } from './actions'
@@ -8,7 +11,8 @@ import type { CaptionLine, CaptionWord, ClipAnalysis, ClipContent, ClipFaces, Pe
 import { getState, setState, subscribe, type AppState, type Draft } from './store'
 
 const DB = 'autoclip'
-const STORE = 'project'
+const PROJECT = 'project'
+const FILES = 'files'
 const KEY = 'current'
 
 interface SavedClip {
@@ -23,6 +27,12 @@ interface SavedClip {
   momentOf?: string
   link?: string
   share?: number
+}
+
+/** A project as stored: files by their key. Projects from before that hold the files themselves. */
+type StoredProject = Omit<SavedProject, 'song' | 'clips'> & {
+  song: Omit<SavedProject['song'], 'file'> & { file: File | string }
+  clips: (Omit<SavedClip, 'file'> & { file: File | string })[]
 }
 
 export interface SavedProject {
@@ -43,27 +53,97 @@ export interface SavedProject {
   content?: Record<string, ClipContent>
 }
 
+let database: Promise<IDBDatabase> | null = null
+
 function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE)
-    req.onsuccess = () => resolve(req.result)
+  database ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(DB, 2)
+    req.onupgradeneeded = () => {
+      for (const store of [PROJECT, FILES]) if (!req.result.objectStoreNames.contains(store)) req.result.createObjectStore(store)
+    }
+    req.onsuccess = () => {
+      // Another tab with a newer version of the app needs to upgrade it.
+      req.result.onversionchange = () => {
+        req.result.close()
+        database = null
+      }
+      resolve(req.result)
+    }
     req.onerror = () => reject(req.error)
+  }).catch((err) => {
+    database = null
+    throw err
+  })
+  return database
+}
+
+/** Run `work` in one transaction: all of it is saved, or none. */
+async function transact(mode: IDBTransactionMode, work: (project: IDBObjectStore, files: IDBObjectStore) => void): Promise<void> {
+  const db = await open()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([PROJECT, FILES], mode)
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+    work(tx.objectStore(PROJECT), tx.objectStore(FILES))
   })
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await open()
-  return new Promise((resolve, reject) => {
-    const req = fn(db.transaction(STORE, mode).objectStore(STORE))
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
+// Moments cut from a long clip share its file, and so its key.
+const keys = new WeakMap<File, string>()
+
+function keyOf(file: File): string {
+  let key = keys.get(file)
+  if (!key) {
+    key = crypto.randomUUID()
+    keys.set(file, key)
+  }
+  return key
+}
+
+/** Save a project, writing only the files not stored yet and dropping the ones it no longer uses. */
+export async function save(p: SavedProject) {
+  const used = new Map([p.song.file, ...p.clips.map((c) => c.file)].map((f) => [keyOf(f), f]))
+  const stored: StoredProject = {
+    ...p,
+    song: { ...p.song, file: keyOf(p.song.file) },
+    clips: p.clips.map((c) => ({ ...c, file: keyOf(c.file) })),
+  }
+  await transact('readwrite', (project, files) => {
+    const kept = files.getAllKeys()
+    kept.onsuccess = () => {
+      for (const key of kept.result) if (!used.delete(String(key))) files.delete(key)
+      for (const [key, file] of used) files.put(file, key)
+      project.put(stored, KEY)
+    }
   })
 }
 
 export async function loadSaved(): Promise<SavedProject | null> {
   try {
-    return ((await tx('readonly', (s) => s.get(KEY))) as SavedProject | undefined) ?? null
+    let stored: StoredProject | undefined
+    const media = new Map<string, File>()
+    await transact('readonly', (project, files) => {
+      const req = project.get(KEY)
+      req.onsuccess = () => {
+        stored = req.result
+        if (!stored) return
+        for (const key of new Set([stored.song.file, ...stored.clips.map((c) => c.file)])) {
+          if (typeof key !== 'string') continue
+          const file = files.get(key)
+          file.onsuccess = () => {
+            media.set(key, file.result)
+            keys.set(file.result, key)
+          }
+        }
+      }
+    })
+    if (!stored) return null
+    const fileOf = (f: File | string) => (typeof f === 'string' ? media.get(f)! : f)
+    return {
+      ...stored,
+      song: { ...stored.song, file: fileOf(stored.song.file) },
+      clips: stored.clips.map((c) => ({ ...c, file: fileOf(c.file) })),
+    }
   } catch {
     return null
   }
@@ -71,7 +151,10 @@ export async function loadSaved(): Promise<SavedProject | null> {
 
 export async function clearSaved() {
   try {
-    await tx('readwrite', (s) => s.delete(KEY))
+    await transact('readwrite', (project, files) => {
+      project.delete(KEY)
+      files.clear()
+    })
   } catch {
     /* nothing saved */
   }
@@ -145,7 +228,7 @@ export function startAutosave() {
     if (timer) clearTimeout(timer)
     timer = setTimeout(async () => {
       const snap = await snapshot(getState())
-      if (snap) await tx('readwrite', (st) => st.put(snap, KEY)).catch(() => {})
+      if (snap) await save(snap).catch(() => {})
     }, 800)
   })
 }

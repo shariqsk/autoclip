@@ -10,6 +10,7 @@ import { grabFaces } from '../lib/video/posters'
 import { watchedRanges } from '../lib/video/watched'
 import { facesFound, recut } from './actions'
 import { ASPECTS } from './settings'
+import { playhead } from './playhead'
 import { getState, setState, toast } from './store'
 
 /** Whether a clip's faces were found, with the expressions stories need (older projects have none). */
@@ -84,8 +85,7 @@ async function regroup(quiet = false) {
   setState({ faces, people: people.map((p) => ({ ...p, thumb: oldThumbs.get(p.id) })) })
   if (!people.length && !quiet) toast('No faces big enough to recognize in this footage.', 'info')
   // New footage of someone you starred or cut changes what the edit should show.
-  if (people.some((p) => p.role)) recut()
-  else facesFound()
+  playhead.whenStopped(people.some((p) => p.role) ? recut : facesFound)
   await portraits()
 }
 

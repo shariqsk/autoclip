@@ -2,6 +2,7 @@
 // Clip analysis off the main thread, so the UI stays smooth while footage is being watched.
 
 import { analyzeImage, analyzeVideo, type ClipResult } from '../lib/video/analyzeClip'
+import { takeJobs } from './turns'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -11,8 +12,8 @@ export type ClipWorkerResponse =
   | { id: number; type: 'done'; result: ClipResult }
   | { id: number; type: 'error'; message: string }
 
-self.onmessage = async (e: MessageEvent<ClipWorkerRequest>) => {
-  const { id, file, kind } = e.data
+takeJobs<ClipWorkerRequest>(async (job) => {
+  const { id, file, kind } = job
   const post = (msg: ClipWorkerResponse) => self.postMessage(msg)
   try {
     const result =
@@ -21,4 +22,4 @@ self.onmessage = async (e: MessageEvent<ClipWorkerRequest>) => {
   } catch (err) {
     post({ id, type: 'error', message: err instanceof Error ? err.message : String(err) })
   }
-}
+})

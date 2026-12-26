@@ -1,6 +1,7 @@
 // Main-thread side of the shot-type worker: one worker, one clip at a time.
 
 import type { ContentWorkerRequest, ContentWorkerResponse } from '../../workers/content.worker'
+import { yieldsToPlayback } from '../background'
 import type { ClipContent } from '../types'
 import type { Range } from '../video/watched'
 
@@ -14,7 +15,7 @@ export function scanClipContent(
   cuts: number[],
   onProgress: (fraction: number, stage: 'download' | 'scan') => void,
 ): Promise<ClipContent> {
-  worker ??= new Worker(new URL('../../workers/content.worker.ts', import.meta.url), { type: 'module' })
+  worker ??= yieldsToPlayback(new Worker(new URL('../../workers/content.worker.ts', import.meta.url), { type: 'module' }))
   const w = worker
   const id = nextId++
   return new Promise((resolve, reject) => {

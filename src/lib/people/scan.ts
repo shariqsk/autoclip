@@ -4,6 +4,7 @@
 
 import * as faceapi from '@vladmandic/face-api'
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny'
+import { whenNotPlaying } from '../../workers/turns'
 import type { FaceSighting } from '../types'
 import { rangeSeconds, type Range } from '../video/watched'
 import { foldExpression } from './expression'
@@ -68,6 +69,7 @@ export async function scanFaces(
   opts: { offset: number; ranges: Range[]; modelUrl: string },
   onProgress: (fraction: number) => void,
 ): Promise<{ step: number; sightings: FaceSighting[] }> {
+  await whenNotPlaying()
   await load(opts.modelUrl)
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
@@ -92,6 +94,7 @@ export async function scanFaces(
       const t = times[i++]
       if (i % 5 === 0) onProgress(i / times.length)
       if (!wrapped) continue
+      await whenNotPlaying()
       ctx.drawImage(wrapped.canvas, 0, 0)
       const pixels = tf.browser.fromPixels(ctx.getImageData(0, 0, WIDTH, h))
       try {

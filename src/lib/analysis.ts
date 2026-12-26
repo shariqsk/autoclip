@@ -2,6 +2,7 @@
 
 import type { ClipWorkerRequest, ClipWorkerResponse } from '../workers/clip.worker'
 import type { SongWorkerRequest, SongWorkerResponse } from '../workers/song.worker'
+import { yieldsToPlayback } from './background'
 import type { ClipResult } from './video/analyzeClip'
 import type { SongAnalysis } from './types'
 
@@ -14,7 +15,7 @@ let rr = 0
 
 function clipWorker(): Worker {
   if (clipWorkers.length < CLIP_WORKERS) {
-    const w = new Worker(new URL('../workers/clip.worker.ts', import.meta.url), { type: 'module' })
+    const w = yieldsToPlayback(new Worker(new URL('../workers/clip.worker.ts', import.meta.url), { type: 'module' }))
     clipWorkers.push(w)
     return w
   }

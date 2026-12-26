@@ -4,6 +4,7 @@
 // scout.ts). Runs in a worker.
 
 import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, EncodedPacketSink, Input, type InputVideoTrack } from 'mediabunny'
+import { pacer } from '../../workers/turns'
 import type { ClipAnalysis } from '../types'
 import {
   brightness,
@@ -94,6 +95,8 @@ async function loudnessSeries(input: Input, times: number[], dt: number, onProgr
     const last = Math.min(times.length, first + each)
     let data = new Float32Array(0)
     let bin = first
+    let samples = 0
+    const rest = pacer()
     // Samples, not AudioBuffers: those don't exist in a worker.
     for await (const sample of new AudioSampleSink(track).samples(first * dt, last * dt)) {
       if (data.length !== sample.numberOfFrames) data = new Float32Array(sample.numberOfFrames)
@@ -112,6 +115,7 @@ async function loudnessSeries(input: Input, times: number[], dt: number, onProgr
         sums[at] += data[i] * data[i]
         counts[at]++
       }
+      if (++samples % 100 === 0) await rest()
     }
   }
   await Promise.all(Array.from({ length: parts }, (_, p) => listen(p * each)))
@@ -219,6 +223,7 @@ async function watch(track: InputVideoTrack, height: number, times: number[], sp
       return Array.from({ length: to - first }, (_, k) => ({ i: first + k, warmUp: first + k < from }))
     })
     const sink = new CanvasSink(track, { width: SAMPLE_WIDTH, height, fit: 'fill', poolSize: 2 })
+    const rest = pacer()
     let prev: Gray | null = null
     let k = 0
     for await (const wrapped of sink.canvasesAtTimestamps(looks.map((l) => times[l.i]))) {
@@ -232,6 +237,7 @@ async function watch(track: InputVideoTrack, height: number, times: number[], sp
         if (++done % 10 === 0) onProgress(done / total)
       }
       prev = gray ?? prev
+      await rest()
     }
   }
   const lanes = Math.max(1, Math.min(LANES, Math.floor((total * STEP) / LANE_MIN)))

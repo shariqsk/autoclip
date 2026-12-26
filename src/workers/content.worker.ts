@@ -4,6 +4,7 @@
 import { scanContent } from '../lib/content/scan'
 import type { ClipContent } from '../lib/types'
 import type { Range } from '../lib/video/watched'
+import { takeJobs } from './turns'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -13,8 +14,8 @@ export type ContentWorkerResponse =
   | { id: number; type: 'done'; content: ClipContent }
   | { id: number; type: 'error'; message: string }
 
-self.onmessage = async (e: MessageEvent<ContentWorkerRequest>) => {
-  const { id, file, offset, ranges, cuts } = e.data
+takeJobs<ContentWorkerRequest>(async (job) => {
+  const { id, file, offset, ranges, cuts } = job
   const post = (msg: ContentWorkerResponse) => self.postMessage(msg)
   try {
     const content = await scanContent(file, { offset, ranges, cuts }, (fraction, stage) => post({ id, type: 'progress', fraction, stage }))
@@ -22,4 +23,4 @@ self.onmessage = async (e: MessageEvent<ContentWorkerRequest>) => {
   } catch (err) {
     post({ id, type: 'error', message: err instanceof Error ? err.message : String(err) })
   }
-}
+})

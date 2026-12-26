@@ -6,6 +6,7 @@ import { scanClipContent } from '../lib/content/client'
 import type { Clip, ClipAnalysis, ContentKind } from '../lib/types'
 import { watchedRanges } from '../lib/video/watched'
 import { recut } from './actions'
+import { playhead } from './playhead'
 import { getState, setState, toast, updateSettings } from './store'
 import type { Settings } from './settings'
 
@@ -49,7 +50,7 @@ export async function readFootage() {
       }
     }
     if (failed) toast(`Couldn't read ${failed === tried.size ? 'the footage' : `${failed} of ${tried.size} clips`}: ${lastError}`, 'error')
-    if (failed < tried.size) recut()
+    if (failed < tried.size) playhead.whenStopped(recut)
   } finally {
     reading = false
     setState({ contentScan: null })

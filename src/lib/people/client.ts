@@ -1,6 +1,7 @@
 // Main-thread side of the face worker: one worker, one clip at a time.
 
 import type { FacesWorkerRequest, FacesWorkerResponse } from '../../workers/faces.worker'
+import { yieldsToPlayback } from '../background'
 import type { ClipFaces } from '../types'
 import type { Range } from '../video/watched'
 
@@ -12,7 +13,7 @@ let nextId = 1
 const modelUrl = () => `${import.meta.env.BASE_URL}models/face/`
 
 export function scanClipFaces(file: File, offset: number, ranges: Range[], onProgress: (f: number) => void): Promise<ClipFaces> {
-  worker ??= new Worker(new URL('../../workers/faces.worker.ts', import.meta.url), { type: 'module' })
+  worker ??= yieldsToPlayback(new Worker(new URL('../../workers/faces.worker.ts', import.meta.url), { type: 'module' }))
   const w = worker
   const id = nextId++
   return new Promise((resolve, reject) => {

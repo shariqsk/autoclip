@@ -4,6 +4,7 @@
 
 import { AutoProcessor, CLIPVisionModelWithProjection, RawImage, type ProgressInfo } from '@huggingface/transformers'
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny'
+import { whenNotPlaying } from '../../workers/turns'
 import type { ClipContent, ContentKind } from '../types'
 import type { Range } from '../video/watched'
 import { classify, contentTimes } from './classify'
@@ -36,6 +37,7 @@ export async function scanContent(
   opts: { offset: number; ranges: Range[]; cuts: number[] },
   onProgress: (fraction: number, stage: 'download' | 'scan') => void,
 ): Promise<ClipContent> {
+  await whenNotPlaying()
   const { processor, vision } = await load((f) => onProgress(f ?? 0, 'download'))
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
@@ -58,6 +60,7 @@ export async function scanContent(
       const t = times[i++]
       if (i % 4 === 0) onProgress(i / times.length, 'scan')
       if (!wrapped) continue
+      await whenNotPlaying()
       ctx.drawImage(wrapped.canvas, 0, 0)
       const img = ctx.getImageData(0, 0, w, h)
       const image = new RawImage(img.data, w, h, 4).rgb()

@@ -393,7 +393,10 @@ export function createLinkImporter({ toolsDir, importsDir, nodePath, log = () =>
     await runWith(exe, ['--version'])
   }
 
-  return { importLink, ensure, warm }
+  /** Call yt-dlp for something other than an import (searching, see search.mjs). */
+  const run = async (args, opts) => runWith(await ensure(), args, opts)
+
+  return { importLink, run, warm }
 }
 
 function friendlyError(stderr) {
@@ -405,5 +408,6 @@ function friendlyError(stderr) {
   if (/private|login|sign in|confirm your age/i.test(line)) return 'That video is private, age-restricted or needs a login'
   if (/unavailable|removed|not exist|404/i.test(line)) return "That video isn't available"
   if (/unsupported url/i.test(line)) return "That site isn't supported"
+  if (/getaddrinfo|name resolution|unable to connect|network is unreachable/i.test(line)) return "Couldn't reach the site. Check your connection"
   return line.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, '')
 }

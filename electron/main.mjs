@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createLibrary } from './library.mjs'
 import { createLinkImporter } from './links.mjs'
+import { createSearcher, isSearchKind } from './search.mjs'
 import { PLATFORM_NAME, startScheduler, textFor, UPLOAD_PAGE } from './scheduler.mjs'
 import { copyVideoToClipboard, saveVideo, UPLOAD_PAGES } from './share.mjs'
 
@@ -106,6 +107,20 @@ app.whenReady().then(() => {
   ipcMain.handle('links:release', async (event, name) => {
     if (!fromApp(event) || typeof name !== 'string' || !IMPORT_NAME.test(name)) throw new Error('Bad request')
     await rm(path.join(importsDir, name), { force: true })
+  })
+  // Finding footage and songs by name. A new search replaces the one in flight.
+  const search = createSearcher({ run: importer.run })
+  let searching = null
+  ipcMain.handle('search:run', async (event, { query, kind, reusable }) => {
+    if (!fromApp(event) || typeof query !== 'string' || !isSearchKind(kind)) throw new Error('Bad request')
+    searching?.abort()
+    const abort = new AbortController()
+    searching = abort
+    try {
+      return await search({ query, kind, reusable: reusable === true }, abort.signal)
+    } finally {
+      if (searching === abort) searching = null
+    }
   })
   // Posting: keep the video in Movies/AutoClip, show it in the file browser, and open the platform's
   // upload page, ready to drag it in.

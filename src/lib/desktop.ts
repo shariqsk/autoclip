@@ -20,6 +20,29 @@ export interface ImportProgress {
   fraction: number | null
 }
 
+/** What a search is after: a kind of footage, or a song. */
+export type SearchKind = 'mix' | 'packs' | 'highlights' | 'broll' | 'walkouts' | 'emotional' | 'any' | 'song'
+
+export interface SearchRequest {
+  query: string
+  kind: SearchKind
+  /** Only videos under a Creative Commons licence. */
+  reusable: boolean
+}
+
+/** A video found by name (see electron/search.mjs). */
+export interface SearchResult {
+  id: string
+  url: string
+  title: string
+  channel: string
+  duration: number
+  views: number | null
+  thumbnail: string
+  /** Its title says it's a scene pack: footage put together for editors. */
+  pack: boolean
+}
+
 export type PostStatus = 'none' | 'scheduled' | 'due' | 'posting' | 'posted' | 'failed'
 
 /** One platform's post of a library item. */
@@ -75,6 +98,8 @@ export interface LibraryBridge {
 
 export interface DesktopBridge {
   library: LibraryBridge
+  /** Search by name. A new search cancels the one before it. */
+  search(request: SearchRequest): Promise<SearchResult[]>
   importLink(id: string, url: string, mode: 'audio' | 'video'): Promise<ImportResult>
   cancelImport(id: string): Promise<void>
   /** Delete a download from disk once the app has read it. */

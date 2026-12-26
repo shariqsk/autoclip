@@ -2,7 +2,7 @@
 // Mediabunny, measure motion, detail, brightness and the soundtrack's loudness, find cuts inside the
 // clip, and grab poster frames. Runs in a worker.
 
-import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input } from 'mediabunny'
+import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, Input } from 'mediabunny'
 import type { ClipAnalysis } from '../types'
 import {
   brightness,
@@ -79,13 +79,16 @@ async function loudnessSeries(input: Input, times: number[], dt: number): Promis
   if (!track || !(await track.canDecode())) return times.map(() => 0)
   const sums = new Float64Array(times.length)
   const counts = new Float64Array(times.length)
-  const sink = new AudioBufferSink(track)
-  for await (const { buffer, timestamp } of sink.buffers()) {
-    const data = buffer.getChannelData(0)
-    const rate = buffer.sampleRate
+  let data = new Float32Array(0)
+  // Samples, not AudioBuffers: those don't exist in a worker.
+  for await (const sample of new AudioSampleSink(track).samples()) {
+    if (data.length !== sample.numberOfFrames) data = new Float32Array(sample.numberOfFrames)
+    sample.copyTo(data, { planeIndex: 0, format: 'f32-planar' })
+    const { timestamp, sampleRate } = sample
+    sample.close()
     // Decimate: one sample in eight is plenty for an RMS envelope.
     for (let i = 0; i < data.length; i += 8) {
-      const bin = Math.floor((timestamp + i / rate) / dt)
+      const bin = Math.floor((timestamp + i / sampleRate) / dt)
       if (bin < 0 || bin >= times.length) continue
       sums[bin] += data[i] * data[i]
       counts[bin]++

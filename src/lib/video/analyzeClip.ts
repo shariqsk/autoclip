@@ -1,8 +1,9 @@
 // Watch (and listen to) one clip: decode small frames a few times a second with WebCodecs via
 // Mediabunny, measure motion, detail, brightness and the soundtrack's loudness, find cuts inside the
-// clip, and grab poster frames. Runs in a worker.
+// clip, and grab poster frames. Long clips are scouted first and only watched where it's worth it (see
+// scout.ts). Runs in a worker.
 
-import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, Input } from 'mediabunny'
+import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, EncodedPacketSink, Input, type InputVideoTrack } from 'mediabunny'
 import type { ClipAnalysis } from '../types'
 import {
   brightness,
@@ -16,6 +17,8 @@ import {
   toGray,
   type Gray,
 } from './metrics'
+import { chooseRanges, scout, SCOUT_FROM, type Scouted } from './scout'
+import { rangeSeconds, type Range } from './watched'
 
 export interface ClipResult {
   analysis: ClipAnalysis
@@ -23,7 +26,11 @@ export interface ClipResult {
 }
 
 const SAMPLE_WIDTH = 96
-const MAX_SAMPLES = 900
+/** Seconds between looks. Motion is measured from one to the next, so it has to stay this short. */
+const STEP = 0.2
+/** Parts of one clip decoded side by side, and the least footage worth splitting. */
+const LANES = 3
+const LANE_MIN = 20
 const THUMB_COUNT = 4
 
 // Frames from the decoder are copied into one small canvas made for frequent reads.
@@ -74,30 +81,186 @@ export async function analyzeImage(file: Blob): Promise<ClipResult> {
   return { analysis, thumbs: [await toBlob(thumb)] }
 }
 
-async function loudnessSeries(input: Input, times: number[], dt: number): Promise<number[]> {
+/** How loud each sample is, 0–1. A long clip is decoded in a few parts at once. */
+async function loudnessSeries(input: Input, times: number[], dt: number, onProgress: (fraction: number) => void): Promise<number[]> {
   const track = await input.getPrimaryAudioTrack()
   if (!track || !(await track.canDecode())) return times.map(() => 0)
   const sums = new Float64Array(times.length)
   const counts = new Float64Array(times.length)
-  let data = new Float32Array(0)
-  // Samples, not AudioBuffers: those don't exist in a worker.
-  for await (const sample of new AudioSampleSink(track).samples()) {
-    if (data.length !== sample.numberOfFrames) data = new Float32Array(sample.numberOfFrames)
-    sample.copyTo(data, { planeIndex: 0, format: 'f32-planar' })
-    const { timestamp, sampleRate } = sample
-    sample.close()
-    // Decimate: one sample in eight is plenty for an RMS envelope.
-    for (let i = 0; i < data.length; i += 8) {
-      const bin = Math.floor((timestamp + i / sampleRate) / dt)
-      if (bin < 0 || bin >= times.length) continue
-      sums[bin] += data[i] * data[i]
-      counts[bin]++
+  const parts = times.length * dt > SCOUT_FROM ? LANES : 1
+  const each = Math.ceil(times.length / parts)
+  let heard = 0
+  const listen = async (first: number) => {
+    const last = Math.min(times.length, first + each)
+    let data = new Float32Array(0)
+    let bin = first
+    // Samples, not AudioBuffers: those don't exist in a worker.
+    for await (const sample of new AudioSampleSink(track).samples(first * dt, last * dt)) {
+      if (data.length !== sample.numberOfFrames) data = new Float32Array(sample.numberOfFrames)
+      sample.copyTo(data, { planeIndex: 0, format: 'f32-planar' })
+      const { timestamp, sampleRate } = sample
+      sample.close()
+      // Decimate: one sample in eight is plenty for an RMS envelope.
+      for (let i = 0; i < data.length; i += 8) {
+        const at = Math.floor((timestamp + i / sampleRate) / dt)
+        if (at < first || at >= last) continue
+        if (at > bin) {
+          heard += at - bin
+          bin = at
+          if (heard % 50 === 0) onProgress(heard / times.length)
+        }
+        sums[at] += data[i] * data[i]
+        counts[at]++
+      }
     }
   }
+  await Promise.all(Array.from({ length: parts }, (_, p) => listen(p * each)))
   const db = Array.from(sums, (s, i) => (counts[i] ? 10 * Math.log10(s / counts[i] + 1e-9) : -90))
   const top = [...db].sort((a, b) => a - b)[Math.floor(db.length * 0.98)] ?? 0
   return db.map((d) => Math.min(1, Math.max(0, (d - (top - 36)) / 36)))
 }
+
+/** Bytes the picture takes in each second, read from the file's index: nothing is decoded. */
+async function pictureBytes(track: InputVideoTrack, duration: number): Promise<number[]> {
+  const bytes = new Array<number>(Math.ceil(duration)).fill(0)
+  for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
+    // Keyframes hold the whole picture, however little is going on.
+    if (packet.type === 'key') continue
+    const second = Math.min(bytes.length - 1, Math.max(0, Math.floor(packet.timestamp)))
+    bytes[second] += packet.byteLength
+  }
+  return bytes
+}
+
+/** Fold a series into one mean per second. */
+function perSecond(xs: number[], dt: number, seconds: number): number[] {
+  const sums = new Array<number>(seconds).fill(0)
+  const counts = new Array<number>(seconds).fill(0)
+  xs.forEach((x, i) => {
+    const s = Math.min(seconds - 1, Math.floor(i * dt))
+    sums[s] += x
+    counts[s]++
+  })
+  return sums.map((s, i) => (counts[i] ? s / counts[i] : 0))
+}
+
+/** A run of samples [from, to), read by index. */
+interface Span {
+  from: number
+  to: number
+}
+
+/** Deal spans out into lanes of about the same length, splitting the ones that straddle two. */
+function intoLanes(spans: Span[], lanes: number): Span[][] {
+  const each = Math.ceil(spans.reduce((n, s) => n + s.to - s.from, 0) / lanes)
+  const out: Span[][] = [[]]
+  let room = each
+  for (const span of spans) {
+    for (let from = span.from; from < span.to;) {
+      if (!room) {
+        out.push([])
+        room = each
+      }
+      const to = Math.min(span.to, from + room)
+      out[out.length - 1].push({ from, to })
+      room -= to - from
+      from = to
+    }
+  }
+  return out
+}
+
+/** What was measured at each sample; samples outside the spans stay at zero. */
+class Measurements {
+  motion: number[]
+  sharpness: number[]
+  brightness: number[]
+  focusX: number[]
+  focusY: number[]
+  signatures: Float32Array[] = []
+
+  constructor(length: number) {
+    const zeros = () => new Array<number>(length).fill(0)
+    this.motion = zeros()
+    this.sharpness = zeros()
+    this.brightness = zeros()
+    this.focusX = zeros()
+    this.focusY = zeros()
+  }
+
+  set(i: number, g: Gray, prev: Gray | null) {
+    const m = prev ? motion(prev, g) : { amount: 0, x: 0.5, y: 0.5 }
+    this.motion[i] = m.amount
+    this.focusX[i] = m.x
+    this.focusY[i] = m.y
+    this.sharpness[i] = sharpness(g)
+    this.brightness[i] = brightness(g)
+    this.signatures[i] = signature(g)
+  }
+
+  /** No frame here (past the last decodable one): carry on with the one before. */
+  repeat(i: number, first: boolean) {
+    for (const xs of [this.motion, this.sharpness, this.brightness]) xs[i] = first ? 0 : xs[i - 1]
+    for (const xs of [this.focusX, this.focusY]) xs[i] = first ? 0.5 : xs[i - 1]
+    this.signatures[i] = (!first && this.signatures[i - 1]) || new Float32Array(25)
+  }
+}
+
+/** Decode and measure every sample in the spans, a few parts of the clip at a time. */
+async function watch(track: InputVideoTrack, height: number, times: number[], spans: Span[], onProgress: (fraction: number) => void) {
+  const out = new Measurements(times.length)
+  const total = spans.reduce((n, s) => n + s.to - s.from, 0)
+  const starts = new Set(spans.map((s) => s.from))
+  let done = 0
+  const lane = async (parts: Span[]) => {
+    // A span picked up halfway starts one sample early, so its first motion has something to compare with.
+    const looks = parts.flatMap(({ from, to }) => {
+      const first = starts.has(from) ? from : from - 1
+      return Array.from({ length: to - first }, (_, k) => ({ i: first + k, warmUp: first + k < from }))
+    })
+    const sink = new CanvasSink(track, { width: SAMPLE_WIDTH, height, fit: 'fill', poolSize: 2 })
+    let prev: Gray | null = null
+    let k = 0
+    for await (const wrapped of sink.canvasesAtTimestamps(looks.map((l) => times[l.i]))) {
+      const { i, warmUp } = looks[k++]
+      const first = starts.has(i)
+      if (first) prev = null
+      const gray = wrapped && readGray(wrapped.canvas)
+      if (!warmUp) {
+        if (gray) out.set(i, gray, prev)
+        else out.repeat(i, first)
+        if (++done % 10 === 0) onProgress(done / total)
+      }
+      prev = gray ?? prev
+    }
+  }
+  const lanes = Math.max(1, Math.min(LANES, Math.floor((total * STEP) / LANE_MIN)))
+  await Promise.all(intoLanes(spans, lanes).map(lane))
+  return out
+}
+
+/** The first sample after each hard cut, looking inside each span on its own. */
+function cutsIn(signatures: Float32Array[], spans: Span[]): number[] {
+  return spans.flatMap(({ from, to }) => {
+    const sigs = signatures.slice(from, to)
+    const distances = sigs.map((sig, i) => (i ? signatureDistance(sigs[i - 1], sig) : 0))
+    return detectCuts(distances, 0.45, sigs).map((i) => from + i)
+  })
+}
+
+/** Poster times: evenly spread through a short clip, the best moment of each quarter of a long one. */
+function posterTimes(duration: number, times: number[], interest: number[], seen: number[] | null): number[] {
+  if (!seen) return Array.from({ length: THUMB_COUNT }, (_, k) => (duration * (k + 0.5)) / THUMB_COUNT)
+  const each = Math.ceil(seen.length / THUMB_COUNT)
+  return Array.from({ length: THUMB_COUNT }, (_, k) => seen.slice(k * each, (k + 1) * each))
+    .filter((part) => part.length)
+    .map((part) => times[part.reduce((a, b) => (interest[b] > interest[a] ? b : a))])
+}
+
+/** How much a roaring crowd adds to a moment of a long clip. */
+const ROAR_WORTH = 0.25
+/** A skimmed second is only a guess, so it counts for less than one that was watched. */
+const GUESS = 0.6
 
 export async function analyzeVideo(file: Blob, onProgress: (fraction: number) => void): Promise<ClipResult> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
@@ -111,84 +274,76 @@ export async function analyzeVideo(file: Blob, onProgress: (fraction: number) =>
     const stats = await track.computePacketStats(120)
     const fps = Math.round(stats.averagePacketRate) || 30
 
-    // ~5 samples a second, fewer for very long clips.
-    const dt = Math.max(0.2, duration / MAX_SAMPLES)
     const times: number[] = []
-    for (let t = 0; t < duration - 0.02; t += dt) times.push(Math.round(t * 1000) / 1000)
+    for (let i = 0; i * STEP < duration - 0.02; i++) times.push(Math.round(i * STEP * 1000) / 1000)
     if (!times.length) times.push(0)
 
-    // Sound is read alongside the picture.
-    const listening = loudnessSeries(input, times, dt).catch(() => times.map(() => 0))
+    // Sound is read alongside the picture, except in a long clip, where it says which picture to read.
+    const long = duration > SCOUT_FROM
+    const scouting = long ? 0.3 : 0
+    const listening = loudnessSeries(input, times, STEP, (f) => long && onProgress(scouting * f)).catch(() => times.map(() => 0))
+    let survey: Scouted | null = null
+    let ranges: Range[] = [[0, duration]]
+    if (long) {
+      const [bytes, loudness] = await Promise.all([pictureBytes(track, duration), listening])
+      survey = scout({ bytes, loudness: perSecond(loudness, STEP, bytes.length) })
+      ranges = chooseRanges(survey, duration)
+    }
+    const spans = ranges.map(([start, end]) => ({ from: Math.ceil(start / STEP), to: Math.min(times.length, Math.ceil(end / STEP)) }))
+    if (!long) spans[0].to = times.length
 
     const sampleH = Math.max(2, Math.round((height / width) * SAMPLE_WIDTH))
-    const sink = new CanvasSink(track, { width: SAMPLE_WIDTH, height: sampleH, fit: 'fill', poolSize: 2 })
-    const raw = {
-      motion: [] as number[],
-      sharpness: [] as number[],
-      brightness: [] as number[],
-      focusX: [] as number[],
-      focusY: [] as number[],
-    }
-    const sigDist: number[] = []
-    const sigs: Float32Array[] = []
-    let prev: Gray | null = null
-    let prevSig: Float32Array | null = null
-    let i = 0
-    for await (const wrapped of sink.canvasesAtTimestamps(times)) {
-      if (wrapped) {
-        const g = readGray(wrapped.canvas)
-        const m = prev ? motion(prev, g) : { amount: 0, x: 0.5, y: 0.5 }
-        const sig = signature(g)
-        raw.motion.push(m.amount)
-        raw.focusX.push(m.x)
-        raw.focusY.push(m.y)
-        raw.sharpness.push(sharpness(g))
-        raw.brightness.push(brightness(g))
-        sigDist.push(prevSig ? signatureDistance(prevSig, sig) : 0)
-        sigs.push(sig)
-        prev = g
-        prevSig = sig
-      } else {
-        // Past the last decodable frame: repeat the previous values.
-        raw.motion.push(raw.motion.at(-1) ?? 0)
-        raw.focusX.push(raw.focusX.at(-1) ?? 0.5)
-        raw.focusY.push(raw.focusY.at(-1) ?? 0.5)
-        raw.sharpness.push(raw.sharpness.at(-1) ?? 0)
-        raw.brightness.push(raw.brightness.at(-1) ?? 0)
-        sigDist.push(0)
-        sigs.push(prevSig ?? new Float32Array(25))
-      }
-      if (++i % 10 === 0) onProgress(0.8 * (i / times.length))
-    }
+    const raw = await watch(track, sampleH, times, spans, (f) => onProgress(scouting + (0.8 - scouting) * f))
 
-    const cutIdx = detectCuts(sigDist, 0.45, sigs)
+    const cutIdx = cutsIn(raw.signatures, spans)
     const cuts = cutIdx.map((k) => Math.round(((times[k - 1] + times[k]) / 2) * 1000) / 1000)
     // The frame right after a cut always "moves" a lot; that's the cut, not action.
     for (const k of cutIdx) raw.motion[k] = raw.motion[k - 1] ?? 0
 
     onProgress(0.85)
     const loudness = await listening
-    const scored = interestScore({ motion: raw.motion, sharpness: raw.sharpness, brightness: raw.brightness, loudness })
+    // Scores are relative to the clip, so they only look at what was watched.
+    const seen = spans.flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k))
+    const pick = (xs: number[]) => seen.map((i) => xs[i])
+    const scored = interestScore({
+      motion: pick(raw.motion),
+      sharpness: pick(raw.sharpness),
+      brightness: pick(raw.brightness),
+      loudness: pick(loudness),
+    })
 
     // Smart-crop focus: follow the action, but slowly, like a camera operator would, and start
     // fresh at each cut so one scene's framing doesn't drift into the next.
-    const radius = Math.max(1, Math.round(1.2 / dt))
-    const focusX = smoothSeries(
-      raw.focusX.map((x, k) => (scored.motion[k] > 0.15 ? x : 0.5)),
-      radius,
-      cutIdx,
-    )
-    const focusY = smoothSeries(
-      raw.focusY.map((y, k) => (scored.motion[k] > 0.15 ? y : 0.5)),
-      radius,
-      cutIdx,
+    const radius = Math.round(1.2 / STEP)
+    const place = new Map(seen.map((i, k) => [i, k]))
+    const scenes = [...cutIdx, ...spans.map((s) => s.from)].map((i) => place.get(i)!)
+    const focus = (xs: number[]) =>
+      smoothSeries(
+        pick(xs).map((x, k) => (scored.motion[k] > 0.15 ? x : 0.5)),
+        radius,
+        scenes,
+      )
+
+    // Back onto the whole clip, with a guess from the survey wherever nobody looked.
+    const second = (i: number) => Math.min((survey?.score.length ?? 1) - 1, Math.floor(times[i]))
+    const spread = (xs: number[], guess: (i: number) => number) => {
+      if (!survey) return xs
+      const out = times.map((_, i) => guess(i))
+      seen.forEach((i, k) => (out[i] = xs[k]))
+      return out
+    }
+    const interest = spread(
+      survey
+        ? scored.interest.map((v, k) => Math.min(1, v * (1 - ROAR_WORTH / 2) + ROAR_WORTH * survey.roar[second(seen[k])]))
+        : scored.interest,
+      (i) => GUESS * survey!.score[second(i)],
     )
 
     onProgress(0.9)
     const thumbs: Blob[] = []
     const thumbSink = new CanvasSink(track, { width: 320, height: Math.round((height / width) * 320), fit: 'fill' })
-    const thumbTimes = Array.from({ length: THUMB_COUNT }, (_, k) => (duration * (k + 0.5)) / THUMB_COUNT)
-    for await (const wrapped of thumbSink.canvasesAtTimestamps(thumbTimes)) if (wrapped) thumbs.push(await toBlob(wrapped.canvas))
+    const posters = posterTimes(duration, times, interest, survey && seen)
+    for await (const wrapped of thumbSink.canvasesAtTimestamps(posters)) if (wrapped) thumbs.push(await toBlob(wrapped.canvas))
 
     onProgress(1)
     const round = (xs: number[]) => xs.map((x) => Math.round(x * 1000) / 1000)
@@ -199,14 +354,17 @@ export async function analyzeVideo(file: Blob, onProgress: (fraction: number) =>
         height,
         fps,
         times,
-        motion: round(scored.motion),
-        brightness: round(raw.brightness),
-        sharpness: round(scored.sharpness),
+        motion: round(spread(scored.motion, (i) => GUESS * survey!.activity[second(i)])),
+        brightness: round(spread(pick(raw.brightness), () => 0.5)),
+        sharpness: round(spread(scored.sharpness, () => 0.5)),
         loudness: round(loudness),
-        focusX: round(focusX),
-        focusY: round(focusY),
-        interest: round(scored.interest),
+        focusX: round(spread(focus(raw.focusX), () => 0.5)),
+        focusY: round(spread(focus(raw.focusY), () => 0.5)),
+        interest: round(interest),
         cuts,
+        ...(survey && rangeSeconds(ranges) < duration
+          ? { watched: spans.map((s): Range => [times[s.from], Math.min(duration, s.to * STEP)]) }
+          : {}),
       },
       thumbs,
     }

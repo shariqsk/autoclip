@@ -2,6 +2,7 @@
 
 import type { FacesWorkerRequest, FacesWorkerResponse } from '../../workers/faces.worker'
 import type { ClipFaces } from '../types'
+import type { Range } from '../video/watched'
 
 let worker: Worker | null = null
 let nextId = 1
@@ -10,7 +11,7 @@ let nextId = 1
 // app's) into app:/, so the worker resolves the path against its own origin instead.
 const modelUrl = () => `${import.meta.env.BASE_URL}models/face/`
 
-export function scanClipFaces(file: File, offset: number, duration: number, onProgress: (f: number) => void): Promise<ClipFaces> {
+export function scanClipFaces(file: File, offset: number, ranges: Range[], onProgress: (f: number) => void): Promise<ClipFaces> {
   worker ??= new Worker(new URL('../../workers/faces.worker.ts', import.meta.url), { type: 'module' })
   const w = worker
   const id = nextId++
@@ -26,6 +27,6 @@ export function scanClipFaces(file: File, offset: number, duration: number, onPr
       }
     }
     w.addEventListener('message', onMessage)
-    w.postMessage({ id, file, offset, duration, modelUrl: modelUrl() } satisfies FacesWorkerRequest)
+    w.postMessage({ id, file, offset, ranges, modelUrl: modelUrl() } satisfies FacesWorkerRequest)
   })
 }

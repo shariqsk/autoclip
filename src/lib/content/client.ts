@@ -2,6 +2,7 @@
 
 import type { ContentWorkerRequest, ContentWorkerResponse } from '../../workers/content.worker'
 import type { ClipContent } from '../types'
+import type { Range } from '../video/watched'
 
 let worker: Worker | null = null
 let nextId = 1
@@ -9,7 +10,7 @@ let nextId = 1
 export function scanClipContent(
   file: File,
   offset: number,
-  duration: number,
+  ranges: Range[],
   cuts: number[],
   onProgress: (fraction: number, stage: 'download' | 'scan') => void,
 ): Promise<ClipContent> {
@@ -28,6 +29,6 @@ export function scanClipContent(
       }
     }
     w.addEventListener('message', onMessage)
-    w.postMessage({ id, file, offset, duration, cuts } satisfies ContentWorkerRequest)
+    w.postMessage({ id, file, offset, ranges, cuts } satisfies ContentWorkerRequest)
   })
 }

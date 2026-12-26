@@ -7,6 +7,7 @@ import { MIX_PRESETS } from '../../state/settings'
 import { CONTENT_KINDS } from '../content/classify'
 import type { ContentKind, EditPlan, Shot } from '../types'
 import { makePlan } from './plan'
+import { bestMoment } from './ops'
 import { sourceDuration } from './speed'
 
 const song = analyzeSong(synthesizeDemoSong(22050).samples, { sampleRate: 22050 })
@@ -228,5 +229,40 @@ describe('repeats', () => {
 
   it('never replays a moment right after itself in a short clip', () => {
     for (const seed of [1, 2, 3]) expect(replays(plan([clip('short', 12, [3, 8])], seed))).toEqual([])
+  })
+})
+
+describe('a long clip watched in parts', () => {
+  const watched: [number, number][] = [
+    [100, 160],
+    [900, 960],
+    [1700, 1760],
+    [2400, 2460],
+    [3300, 3360],
+  ]
+  // The loudest guesses sit where nobody looked: they must never be cut from.
+  const card = clip('card', 3600, [130, 500, 930, 1300, 1730, 2430, 3000, 3330], [140, 950])
+  card.analysis.watched = watched
+  const inside = ([start, end]: [number, number]) => watched.some(([a, b]) => start >= a - 0.01 && end <= b + 0.01)
+
+  it('cuts only from the parts that were watched, in either flow', () => {
+    for (const flow of ['story', 'peaks'] as const)
+      for (const seed of [1, 2, 3]) {
+        const { shots } = plan([card], seed, MIX_PRESETS[0].mix, flow)
+        expect(shots.length).toBeGreaterThan(8)
+        expect(shots.map(range).filter((r) => !inside(r))).toEqual([])
+      }
+  })
+
+  it('still tells the story from the first part to the last', () => {
+    const shots = walk(story([card]))
+    expect(shots[0].srcStart).toBeLessThan(160)
+    expect(shots.at(-1)!.srcStart).toBeGreaterThan(3300)
+    for (let i = 1; i < shots.length; i++) expect(shots[i].srcStart).toBeGreaterThanOrEqual(shots[i - 1].srcStart)
+  })
+
+  it('re-picks a moment from the same parts', () => {
+    const at = bestMoment({ id: 'card', kind: 'video', analysis: card.analysis }, 2, [[129, 131]])
+    expect(inside([at, at + 2])).toBe(true)
   })
 })

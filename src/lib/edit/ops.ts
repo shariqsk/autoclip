@@ -2,6 +2,7 @@
 // is what makes undo trivial).
 
 import type { ClipAnalysis, EditPlan, Shot, SpeedRamp } from '../types'
+import { watchedRanges } from '../video/watched'
 import { sourceDuration, sourceOffset } from './speed'
 
 const MIN_SHOT = 0.12
@@ -83,18 +84,21 @@ export function bestMoment(clip: MomentClip, srcDur: number, used: [number, numb
   const a = clip.analysis
   if (clip.kind === 'image' || a.times.length < 2) return 0
   const dt = a.times[1] - a.times[0]
-  let best = { score: -Infinity, s: 0 }
-  for (let s = 0; s + srcDur <= a.duration - 0.04; s += Math.max(0.1, dt / 2)) {
-    if (a.cuts.some((c) => c > s + 0.04 && c < s + srcDur - 0.04)) continue
-    const i0 = Math.floor(s / dt)
-    const i1 = Math.max(i0 + 1, Math.ceil((s + srcDur) / dt))
-    let sum = 0
-    for (let i = i0; i < Math.min(a.interest.length, i1); i++) sum += a.interest[i]
-    let score = sum / (i1 - i0)
-    for (const [u0, u1] of used) score -= 1.2 * (Math.max(0, Math.min(s + srcDur, u1) - Math.max(s, u0)) / srcDur)
-    // "Next best": skip the current pick and anything that scores better than it.
-    if (after >= 0 && Math.abs(s - after) < srcDur * 0.6) score -= 2
-    if (score > best.score) best = { score, s }
+  const ranges = watchedRanges(a)
+  let best = { score: -Infinity, s: ranges[0][0] }
+  for (const [from, to] of ranges) {
+    for (let s = from; s + srcDur <= to - 0.04; s += Math.max(0.1, dt / 2)) {
+      if (a.cuts.some((c) => c > s + 0.04 && c < s + srcDur - 0.04)) continue
+      const i0 = Math.floor(s / dt)
+      const i1 = Math.max(i0 + 1, Math.ceil((s + srcDur) / dt))
+      let sum = 0
+      for (let i = i0; i < Math.min(a.interest.length, i1); i++) sum += a.interest[i]
+      let score = sum / (i1 - i0)
+      for (const [u0, u1] of used) score -= 1.2 * (Math.max(0, Math.min(s + srcDur, u1) - Math.max(s, u0)) / srcDur)
+      // "Next best": skip the current pick and anything that scores better than it.
+      if (after >= 0 && Math.abs(s - after) < srcDur * 0.6) score -= 2
+      if (score > best.score) best = { score, s }
+    }
   }
   return best.s
 }

@@ -60,3 +60,11 @@ export function clipColor(clipIds: string[], id: string) {
   const i = clipIds.indexOf(id)
   return `hsl(${CLIP_HUES[(i < 0 ? 0 : i) % CLIP_HUES.length]} 55% 50%)`
 }
+
+/** A series thinned out for drawing: the highest value in each of at most `points` steps. */
+export function outline(xs: number[], points: number): number[] {
+  if (xs.length <= points) return xs
+  return Array.from({ length: points }, (_, k) =>
+    Math.max(...xs.slice(Math.floor((k * xs.length) / points), Math.floor(((k + 1) * xs.length) / points))),
+  )
+}

@@ -7,6 +7,7 @@ import { findPeople } from '../lib/people/cluster'
 import { scanClipFaces } from '../lib/people/client'
 import type { CastRole, Clip, ClipAnalysis, ClipFaces, Person } from '../lib/types'
 import { grabFaces } from '../lib/video/posters'
+import { watchedRanges } from '../lib/video/watched'
 import { facesFound, recut } from './actions'
 import { ASPECTS } from './settings'
 import { getState, setState, toast } from './store'
@@ -53,7 +54,9 @@ export async function findPeopleInFootage(opts: { quiet?: boolean } = {}) {
         const progress = (fraction: number) => setState({ peopleScan: { done: i, total: todo.length, fraction, clip: clip.name } })
         progress(i / todo.length)
         try {
-          const faces = await scanClipFaces(clip.file, clip.offset ?? 0, clip.analysis!.duration, (f) => progress((i + f) / todo.length))
+          const faces = await scanClipFaces(clip.file, clip.offset ?? 0, watchedRanges(clip.analysis!), (f) =>
+            progress((i + f) / todo.length),
+          )
           setState((s) => ({ faces: { ...s.faces, [clip.id]: faces } }))
         } catch (err) {
           failed++

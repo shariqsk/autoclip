@@ -5,6 +5,7 @@
 import { AutoProcessor, CLIPVisionModelWithProjection, RawImage, type ProgressInfo } from '@huggingface/transformers'
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny'
 import type { ClipContent, ContentKind } from '../types'
+import type { Range } from '../video/watched'
 import { classify, contentTimes } from './classify'
 import prompts from './prompts.json'
 
@@ -32,7 +33,7 @@ function load(onDownload: (fraction: number | null) => void): Promise<Loaded> {
 
 export async function scanContent(
   file: Blob,
-  opts: { offset: number; duration: number; cuts: number[] },
+  opts: { offset: number; ranges: Range[]; cuts: number[] },
   onProgress: (fraction: number, stage: 'download' | 'scan') => void,
 ): Promise<ClipContent> {
   const { processor, vision } = await load((f) => onProgress(f ?? 0, 'download'))
@@ -45,7 +46,7 @@ export async function scanContent(
     // CLIP looks at 224×224; a little more keeps the resize sharp.
     const w = 320
     const h = Math.max(2, Math.round((height / width) * w))
-    const { step, times } = contentTimes(opts.duration, opts.cuts)
+    const { step, times } = contentTimes(opts.ranges, opts.cuts)
     const sink = new CanvasSink(track, { width: w, height: h, fit: 'fill', poolSize: 2 })
     const scratch = new OffscreenCanvas(w, h)
     const ctx = scratch.getContext('2d', { willReadFrequently: true })!

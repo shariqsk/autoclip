@@ -4,6 +4,7 @@
 import { contentSeries, smoothByScene } from '../lib/content/classify'
 import { scanClipContent } from '../lib/content/client'
 import type { Clip, ClipAnalysis, ContentKind } from '../lib/types'
+import { watchedRanges } from '../lib/video/watched'
 import { recut } from './actions'
 import { getState, setState, toast, updateSettings } from './store'
 import type { Settings } from './settings'
@@ -32,12 +33,12 @@ export async function readFootage() {
     for (let todo = unreadClips(); todo.length; todo = unreadClips().filter((c) => !tried.has(c.id))) {
       for (const [i, clip] of todo.entries()) {
         tried.add(clip.id)
-        const { duration, cuts } = clip.analysis!
+        const { cuts } = clip.analysis!
         const progress = (fraction: number, stage: 'download' | 'scan') =>
           setState({ contentScan: { done: i, total: todo.length, fraction, stage, clip: clip.name } })
         progress(i / todo.length, 'scan')
         try {
-          const content = await scanClipContent(clip.file, clip.offset ?? 0, duration, cuts, (f, stage) =>
+          const content = await scanClipContent(clip.file, clip.offset ?? 0, watchedRanges(clip.analysis!), cuts, (f, stage) =>
             progress(stage === 'download' ? f : (i + f) / todo.length, stage),
           )
           setState((s) => ({ content: { ...s.content, [clip.id]: smoothByScene(content, cuts) } }))

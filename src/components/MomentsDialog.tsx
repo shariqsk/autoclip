@@ -9,7 +9,7 @@ import { grabPosters } from '../lib/video/posters'
 import type { Clip } from '../lib/types'
 import { addMoments } from '../state/actions'
 import { setState, useApp } from '../state/store'
-import { cx, fmtTime } from './format'
+import { cx, fmtTime, outline } from './format'
 import { Modal } from './Modal'
 import { Toggle } from './ui'
 
@@ -25,6 +25,8 @@ interface Pick {
 
 const MIN = 1
 const MAX = 15
+/** More cuts than this would hide the curve. */
+const MAX_CUT_MARKS = 200
 
 function Timeline({
   clip,
@@ -51,7 +53,8 @@ function Timeline({
     const r = ref.current!.getBoundingClientRect()
     return Math.min(a.duration, Math.max(0, ((clientX - r.left) / r.width) * a.duration))
   }
-  const curve = a.interest.map((v, i) => `${x(a.times[i])},${H - 6 - v * (H - 14)}`).join(' ')
+  const line = outline(a.interest, W)
+  const curve = line.map((v, i) => `${(i / Math.max(1, line.length - 1)) * W},${H - 6 - v * (H - 14)}`).join(' ')
   return (
     <svg
       ref={ref}
@@ -73,9 +76,8 @@ function Timeline({
         if (len >= 0.4) onCreate(s, Math.min(a.duration, s + Math.min(MAX, Math.max(MIN, len))))
       }}
     >
-      {a.cuts.map((c) => (
-        <line key={c} x1={x(c)} x2={x(c)} y1={0} y2={H} className="moments-cut" vectorEffect="non-scaling-stroke" />
-      ))}
+      {a.cuts.length <= MAX_CUT_MARKS &&
+        a.cuts.map((c) => <line key={c} x1={x(c)} x2={x(c)} y1={0} y2={H} className="moments-cut" vectorEffect="non-scaling-stroke" />)}
       {picks.map((p) => (
         <rect
           key={p.key}

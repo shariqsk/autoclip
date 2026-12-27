@@ -12,7 +12,7 @@ import { newSeed } from '../lib/edit/rng'
 import { autoStory } from '../lib/edit/story'
 import { speak, toWhisperPcm, transcribe, type ModelStatus } from '../lib/ml/client'
 import { recount } from '../lib/people/cluster'
-import type { CaptionLine, Clip, EditPlan, SongAnalysis } from '../lib/types'
+import type { CaptionLine, Clip, EditPlan, Person, SongAnalysis } from '../lib/types'
 import { clearSaved } from './persist'
 import { saveRailTab, type RailTab } from './rail'
 import { PACE } from './settings'
@@ -20,7 +20,7 @@ import { desktop, type SearchResult } from '../lib/desktop'
 import { createSlots, desktopError, linkProblem, parseLink, toFile } from '../lib/links'
 import { sliceAnalysis } from '../lib/video/moments'
 import { clipContent, readNewClips } from './content'
-import { castPresence, clipFaceMoods, currentCast, portraits, scanNewClips } from './people'
+import { castPresence, clipFaceMoods, currentCast, findPeopleInFootage, portraits, scanNewClips } from './people'
 import { playhead } from './playhead'
 import { activeDraft, getState, setState, toast, updateClip, updateDraft, type AppState, type Download, type Draft } from './store'
 
@@ -181,6 +181,7 @@ function footageWatched() {
 export function removeClip(id: string) {
   const before = currentCast()
   const clip = getState().clips.find((c) => c.id === id)
+  const shared = getState().people.some((p) => p.clipIds.includes(id) && p.clipIds.length > 1)
   if (clip) {
     URL.revokeObjectURL(clip.url)
     clip.thumbs.forEach((t) => URL.revokeObjectURL(t))
@@ -192,7 +193,9 @@ export function removeClip(id: string) {
     const line = s.line?.clipId === id ? null : s.line
     return { clips: s.clips.filter((c) => c.id !== id), faces, people: recount(faces, s.people), content, heard, line }
   })
-  void portraits()
+  // Without its faces, the ones left can group differently.
+  if (shared) void findPeopleInFootage({ quiet: true })
+  else void portraits()
   const after = currentCast()
   const sameCast = [...after.leads, ...after.crew].join() === [...before.leads, ...before.crew].join()
   if (!sameCast || activeDraft()?.plan.shots.some((shot) => shot.clipId === id)) footageChanged()
@@ -249,7 +252,9 @@ export function addMoments(sourceId: string, moments: { start: number; end: numb
     const clips = s.clips.map((c) => (c.id === sourceId && benchSource ? { ...c, pin: 'skip' as const } : c))
     clips.splice(at + 1, 0, ...added)
     const all = { ...s.faces, ...faces }
-    return { clips, faces: all, people: recount(all, s.people), content: { ...s.content, ...content } }
+    // They're the same people in its moments, whatever happens to the clip.
+    const alsoIn = (p: Person) => (p.decidedIn?.includes(sourceId) ? { ...p, decidedIn: [...p.decidedIn, ...added.map((c) => c.id)] } : p)
+    return { clips, faces: all, people: recount(all, s.people.map(alsoIn)), content: { ...s.content, ...content } }
   })
   toast(`${added.length} moment${added.length === 1 ? '' : 's'} added${benchSource ? `; the full clip is benched` : ''}.`, 'success')
   binChanged()

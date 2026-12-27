@@ -7,9 +7,9 @@
 
 import { decodeAudioFile } from '../lib/audio/decode'
 import { currentTransition } from '../lib/edit/transitions'
-import { recount } from '../lib/people/cluster'
+import { markFaces, recount } from '../lib/people/cluster'
 import { setSongFile } from './actions'
-import { portraits } from './people'
+import { findPeopleInFootage, portraits } from './people'
 import type { CaptionLine, CaptionWord, ClipAnalysis, ClipContent, ClipFaces, Person, SceneLine, SongAnalysis } from '../lib/types'
 import { getState, setState, subscribe, type AppState, type Draft } from './store'
 
@@ -17,6 +17,7 @@ const DB = 'autoclip'
 const PROJECT = 'project'
 const FILES = 'files'
 const KEY = 'current'
+const PEOPLE_VERSION = 2
 
 interface SavedClip {
   id: string
@@ -52,6 +53,8 @@ export interface SavedProject {
   /** Faces found and the people they make up (portraits as images). Absent in older projects. */
   faces?: Record<string, ClipFaces>
   people?: (Omit<Person, 'thumb'> & { thumb?: Blob })[]
+  /** How the people were told apart. Absent, or older, in projects where someone new could be taken for someone else. */
+  peopleVersion?: number
   /** Shot types read from each clip. Absent in older projects. */
   content?: Record<string, ClipContent>
   /** What's said in the clips, and the line the edit is cut to. Absent in older projects. */
@@ -199,6 +202,7 @@ async function snapshot(s: AppState): Promise<SavedProject | null> {
     content: Object.fromEntries(Object.entries(s.content).filter(([id]) => ready.some((c) => c.id === id))),
     heard: Object.fromEntries(Object.entries(s.heard).filter(([id]) => ready.some((c) => c.id === id))),
     line: s.line,
+    peopleVersion: PEOPLE_VERSION,
     people: await Promise.all(
       s.people.map(async ({ thumb, ...p }) => ({
         ...p,
@@ -261,7 +265,10 @@ export async function restore(p: SavedProject) {
   if (!p.song.analysis.hits) {
     void setSongFile(p.song.file, buffer)
   }
-  const faces = Object.fromEntries(Object.entries(p.faces ?? {}).filter(([id]) => p.clips.some((c) => c.id === id)))
+  // Before, one person's picture and role could end up on another: those are worked out afresh.
+  const sound = p.peopleVersion === PEOPLE_VERSION
+  const inClips = Object.entries(p.faces ?? {}).filter(([id]) => p.clips.some((c) => c.id === id))
+  const faces = sound ? Object.fromEntries(inClips) : markFaces(Object.fromEntries(inClips), new Map())
   setState({
     song: { name: p.song.name, file: p.song.file, buffer, analysis: p.song.analysis, status: 'ready', progress: 1, stage: 'Ready' },
     clips: p.clips.map((c) => ({
@@ -296,7 +303,7 @@ export async function restore(p: SavedProject) {
     // Counted again, so people whose clips had gone when this was saved don't come back.
     people: recount(
       faces,
-      (p.people ?? []).map(({ thumb, ...person }) => ({
+      (sound ? (p.people ?? []) : []).map(({ thumb, ...person }) => ({
         ...person,
         centroids: person.centroids ?? [],
         thumb: thumb ? URL.createObjectURL(thumb) : undefined,
@@ -309,5 +316,6 @@ export async function restore(p: SavedProject) {
     fileCaptions: p.fileCaptions,
     fileCaptionsName: p.fileCaptionsName,
   })
-  void portraits()
+  if (sound) void portraits()
+  else void findPeopleInFootage({ quiet: true })
 }

@@ -336,10 +336,9 @@ export interface Person {
   id: string
   name: string
   role: CastRole
-  /**
-   * Their fingerprints (one per look: a person merged by hand, or seen front-on and side-on, has
-   * several), to recognize them again when more footage comes in.
-   */
+  /** The clips they were in when you last named them or decided about their role. Unset: you haven't. */
+  decidedIn?: string[]
+  /** Their fingerprints, one for each group of faces that makes them up, to know them when a clip is searched again. */
   centroids: number[][]
   sightings: number
   /** Seconds of footage they're in, roughly. */

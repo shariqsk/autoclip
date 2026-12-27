@@ -82,7 +82,7 @@ function baseY(position: CaptionPosition, h: number, blockHeight: number): numbe
 
 /** Draws the caption for time `t`. Returns false when nothing is on screen (so the layer can be skipped). */
 /**
- * Draws everything on the caption layer at time `t`: the current caption or title card, any fighter
+ * Draws everything on the caption layer at time `t`: the current caption or title card, any
  * nameplate, and the handle watermark. Returns false when the layer is empty (so it can be skipped).
  */
 export function drawCaptions(ctx: Ctx, lines: CaptionLine[], t: number, opts: CaptionOptions, w: number, h: number): boolean {

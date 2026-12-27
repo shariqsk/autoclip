@@ -54,7 +54,9 @@ uniform float uFlash;
 uniform float uRgb;
 uniform float uMonoMix;
 uniform float uDim;
-uniform int uFit;        // 0 fill (smart crop), 1 blurred background, 2 black bars
+uniform int uFit;        // 0 fill (smart crop), 1 blurred background, 2 black bars, 3 on a page
+const int FIT_PAGE = 3;
+const vec3 PAGE = vec3(0.99);
 uniform float uTime;
 // Grade
 uniform float uContrast;
@@ -97,8 +99,10 @@ vec2 coverUV(vec2 p, vec2 size, vec2 focus, float zoom) {
 vec2 containUV(vec2 p, vec2 size, float zoom, out bool inside) {
   float outAspect = uOut.x / uOut.y;
   float srcAspect = size.x / size.y;
-  vec2 box = srcAspect > outAspect ? vec2(1.0, outAspect / srcAspect) : vec2(srcAspect / outAspect, 1.0);
-  box *= zoom;
+  // Keep in step with fittedBox in framing.ts.
+  vec2 room = uFit == FIT_PAGE ? (outAspect > 1.0 ? vec2(0.7, 0.84) : vec2(0.9, 0.62)) : vec2(1.0);
+  float high = min(room.y, room.x * outAspect / srcAspect);
+  vec2 box = vec2(high * srcAspect / outAspect, high) * zoom;
   vec2 uv = (p - 0.5) / box + 0.5;
   inside = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
   return uv;
@@ -115,11 +119,12 @@ vec3 tapBlur(sampler2D tex, vec2 uv, float r) {
 }
 
 vec3 sampleLayer(sampler2D tex, vec2 p, vec2 size, vec2 focus, float zoom) {
-  if (uFit == 1 || uFit == 2) {
+  if (uFit != 0) {
     bool inside;
     vec2 uv = containUV(p, size, zoom, inside);
     if (inside) return texture(tex, uv).rgb;
     if (uFit == 2) return vec3(0.0);
+    if (uFit == FIT_PAGE) return PAGE;
     vec2 bg = coverUV(p, size, vec2(0.5), 1.15);
     return tapBlur(tex, bg, 0.06) * 0.55;
   }
@@ -167,7 +172,7 @@ vec2 panelCrop(vec2 size) {
 bool intoMatte(vec2 p, out vec2 at) {
   float zoom = uZoomA * (1.0 + uZoom);
   vec2 uv;
-  if (uFit == 1 || uFit == 2) {
+  if (uFit != 0) {
     bool inside;
     uv = containUV(p, uSizeA, zoom, inside);
     if (!inside) return false;
@@ -306,6 +311,7 @@ void main() {
   // With colour pop on, the person keeps theirs.
   c = drain(c, uMonoMix * (1.0 - person * uV[V_ISOLATE]));
   c = staged(c, p, q, person);
+  c = exposed(c, q);
   c = inTheAir(c, p, q);
   c *= 1.0 - clamp(uDim, 0.0, 1.0);
   c = mix(c, vec3(1.0), clamp(uFlash, 0.0, 1.0) * 0.85);
@@ -324,6 +330,13 @@ void main() {
   if (uTrail > 0.0) c = mix(c, texture(uPrev, p).rgb, uTrail);
   // Ghost trails: what was bright a moment ago lingers over what's here now.
   if (uEcho > 0.0) c = mix(c, max(c, texture(uPrev, 0.5 + (p - 0.5) * 0.985).rgb), uEcho);
+
+  // The page is paper: colour, grain and light belong to the pictures on it.
+  if (uFit == FIT_PAGE && uTrans == 0 && uHasA) {
+    bool inside;
+    containUV(q, uSizeA, uZoomA * (1.0 + uZoom), inside);
+    if (!inside) c = PAGE * (1.0 - clamp(uDim, 0.0, 1.0));
+  }
 
   if (p.y < uLetterbox || p.y > 1.0 - uLetterbox) c = vec3(0.0);
 

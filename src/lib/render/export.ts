@@ -20,7 +20,7 @@ import { drawBehind, drawCaptions, type CaptionOptions } from '../captions/rende
 import { frameAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
 import { Compositor, holdsPerson, type LayerInput, type Look } from './compositor'
-import { focusAt, motionAt, pictureArea, stillZoom } from './framing'
+import { focusAt, motionAt, layerZoom, pictureArea } from './framing'
 import { frameNeeds, shotsNeed } from '../fx/levels'
 import { loadPeople } from '../people/matte'
 import { SubjectTracker } from '../people/subject'
@@ -219,7 +219,7 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
           height: clip.analysis.height,
           focusX: focus.x,
           focusY: focus.y,
-          zoom: clip.kind === 'image' ? stillZoom(layer) : 1,
+          zoom: layerZoom(layer, opts.look.fit, clip.kind),
           motion: clip.kind === 'image' ? 0 : motionAt(clip.analysis, layer.srcTime),
           key: layer.shot.id,
         }

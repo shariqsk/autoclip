@@ -32,6 +32,7 @@ export function styleFeatures(p: StylePreset): string[] {
   const { drop } = getPack(p.pack)
   for (const id of VFX_IDS) if ((drop[id] ?? 0) >= 0.6) out.push(VFX[id].name)
   if (p.look.letterbox) out.push('Cinema bars')
+  if (p.look.fit === 'page') out.push('On a white page')
   if (p.look.fit === 'bars') out.push('Whole shot on black')
   out.push(`${GRADES[p.look.grade].name} grade`)
   out.push(`${CAPTION_STYLES.find((c) => c.id === p.captions)?.name ?? 'Plain'} captions`)

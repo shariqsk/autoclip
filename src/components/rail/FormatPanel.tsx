@@ -56,6 +56,7 @@ export function FormatPanel() {
             { value: 'fill', label: 'Crop to fill', title: 'Fill the frame, following the people and the action' },
             { value: 'blur', label: 'Blurred', title: 'The whole shot over a blurred copy of itself' },
             { value: 'bars', label: 'Black bars', title: 'The whole shot on black, nothing cropped' },
+            { value: 'page', label: 'On white', title: 'The whole shot on a white page, each one its own size' },
           ]}
         />
       </div>

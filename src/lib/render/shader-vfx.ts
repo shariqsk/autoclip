@@ -80,6 +80,19 @@ vec3 picture(vec2 q) {
     for (int i = 0; i < 10; i++) s += layerA(0.5 + (q - 0.5) * (1.0 - reach * (float(i) / 10.0 + jitter)), 1.0 + uZoom, uRgb);
     return s / 10.0;
   }
+  if (uV[V_FOCUS] > 0.01 && uTrans == 0) {
+    float soft = uV[V_FOCUS] * max(1.0 - smoothstep(0.0, 0.24, uSince), 0.5 * (1.0 - smoothstep(0.0, 0.07, uLeft)));
+    if (soft > 0.01) {
+      vec3 s = vec3(0.0);
+      float turn = hash(gl_FragCoord.xy) * 6.2832;
+      vec2 reach = vec2(uOut.y / uOut.x, 1.0) * 0.035 * soft;
+      for (int i = 0; i < 20; i++) {
+        float a = float(i) * 2.3998 + turn;
+        s += layerA(q + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 20.0) * reach, 1.0 + uZoom, uRgb);
+      }
+      return s / 20.0;
+    }
+  }
   vec3 c = composite(q);
   if (uV[V_VHS] > 0.01 && uTrans == 0) {
     // Tape keeps brightness sharp and lets colour smear to the right.
@@ -188,6 +201,35 @@ vec3 inTheAir(vec3 c, vec2 p, vec2 q) {
 }
 
 // ——— Whole screen ———
+
+// ——— Out of the light, out of the dark ———
+
+// How bright it gets around q: highlights swell as the light takes over.
+float swell(vec2 q, float reach) {
+  vec2 r = vec2(uOut.y / uOut.x, 1.0) * reach;
+  float l = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    l = max(l, luma(dressed(q + vec2(cos(a), sin(a)) * r)));
+  }
+  return l;
+}
+
+vec3 exposed(vec3 c, vec2 q) {
+  if (uTrans != 0) return c;
+  float flood = uV[V_FLOODLIGHT] * pow(1.0 - smoothstep(0.0, 0.42, uSince), 1.5);
+  if (flood > 0.01) {
+    float l = max(luma(c), swell(q, 0.012 * flood));
+    c = screen(c, vec3(1.0, 0.99, 0.94) * flood * smoothstep(0.12, 0.62, l));
+  }
+  float dark = uV[V_BLACKOUT] * (1.0 - smoothstep(0.08, 0.4, uSince));
+  if (dark > 0.01) {
+    float l = max(luma(c), 0.85 * swell(q, 0.008 * dark));
+    float lit = smoothstep(0.42, 0.72, l);
+    c = mix(c, max(c, vec3(l)) * lit, dark);
+  }
+  return c;
+}
 
 vec3 tape(vec3 c, vec2 p) {
   float k = uV[V_VHS];

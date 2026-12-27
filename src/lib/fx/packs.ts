@@ -6,7 +6,7 @@
 import type { Grade, Shot, TransitionType } from '../types'
 import type { EffectId, EffectLevels } from './catalog'
 
-export type PackId = 'metamorphosis' | 'divine' | 'phantom' | 'ignite' | 'neon' | 'bloom' | 'raw' | 'tape' | 'clean'
+export type PackId = 'metamorphosis' | 'divine' | 'phantom' | 'ignite' | 'neon' | 'bloom' | 'raw' | 'matchday' | 'tape' | 'clean'
 
 export interface Pack {
   id: PackId
@@ -118,6 +118,17 @@ export const PACKS: Pack[] = [
     poses: [{}, { spotlight: 0.5 }],
     action: [{}],
     transitions: ['stepout', 'zoom', 'whip'],
+  },
+  {
+    id: 'matchday',
+    name: 'Matchday',
+    note: 'Shots that open out of the dark or out of the floodlights, then snap into focus',
+    look: { grade: 'punch', grain: 0.05, vignette: 0.25 },
+    base: { push: 0.35, pulse: 0.25, shake: 0.2, blur: 0.3 },
+    drop: { floodlight: 1, shake: 0.4 },
+    poses: [{ focus: 1 }, { blackout: 0.8 }],
+    action: [{ blackout: 1 }, { floodlight: 0.9 }, { focus: 1 }],
+    transitions: [],
   },
   {
     id: 'tape',

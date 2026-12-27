@@ -10,7 +10,7 @@ import { frameAt, layerAt, shotIndexAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
 import { Compositor, holdsPerson, type LayerInput, type Look } from './compositor'
 import { Decks, SLOWEST, type Cue } from './decks'
-import { focusAt, motionAt, pictureArea, stillZoom } from './framing'
+import { focusAt, motionAt, layerZoom, pictureArea } from './framing'
 
 export interface PreviewClip {
   id: string
@@ -228,6 +228,7 @@ export class PreviewEngine {
     if (!layer) return null
     const clip = this.clips.get(layer.shot.clipId)
     if (!clip) return null
+    const { fit } = this.project!.look
     if (clip.kind === 'image') {
       const img = this.image(clip.id)
       if (!img.complete || !img.naturalWidth) return 'pending'
@@ -237,7 +238,7 @@ export class PreviewEngine {
         height: img.naturalHeight,
         focusX: 0.5,
         focusY: 0.5,
-        zoom: stillZoom(layer),
+        zoom: layerZoom(layer, fit, clip.kind),
         key: layer.shot.id,
       }
     }
@@ -256,7 +257,7 @@ export class PreviewEngine {
       height: v.videoHeight,
       focusX: focus.x,
       focusY: focus.y,
-      zoom: 1,
+      zoom: layerZoom(layer, fit, clip.kind),
       motion: motionAt(clip.analysis, layer.srcTime),
       key: layer.shot.id,
     }

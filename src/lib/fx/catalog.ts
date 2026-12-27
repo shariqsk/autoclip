@@ -44,6 +44,8 @@ const EVERYWHERE: PhaseWeights = { tease: 1, intro: 1, build: 1, hero: 1, flurry
 const LOUD: PhaseWeights = { tease: 0.8, build: 0.5, hero: 1, flurry: 0.8, ride: 0.5 }
 /** The moments that hold on someone. The build stays plain, so the drop has something to add. */
 const POSES: PhaseWeights = { intro: 0.7, hero: 1, flurry: 0.8, ride: 1, outro: 1 }
+/** Ways into a shot, for where the cutting is. */
+const CUTS: PhaseWeights = { hero: 1, flurry: 1, ride: 0.8 }
 /** Too much for every shot: the drop, and the breaths after it. */
 const RARE: PhaseWeights = { hero: 1, ride: 0.8, outro: 0.9 }
 
@@ -248,6 +250,21 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: { build: 1, flurry: 0.7 },
     trigger: 'hold',
   },
+  floodlight: {
+    name: 'Floodlight',
+    note: 'The shot opens blown out and settles into the picture',
+    group: 'light',
+    phases: CUTS,
+    trigger: 'hold',
+  },
+  blackout: {
+    name: 'Blackout',
+    note: 'Only the brightest parts show, then the rest comes up out of the dark',
+    group: 'light',
+    phases: CUTS,
+    trigger: 'hold',
+  },
+  focus: { name: 'Focus snap', note: 'The shot starts soft and snaps sharp', group: 'light', phases: CUTS, trigger: 'hold' },
 }
 
 /** In shader order: an effect's place here is its slot in the shader's level array. */

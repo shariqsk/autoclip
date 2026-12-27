@@ -59,6 +59,9 @@ export interface RenderInput {
   time: number
 }
 
+/** What the shader calls each way of framing. */
+const FIT_CODE: Record<FitMode, number> = { fill: 0, blur: 1, bars: 2, page: 3 }
+
 const ECHO = VFX_IDS.indexOf('echo')
 
 interface GradeParams {
@@ -419,7 +422,7 @@ export class Compositor {
     gl.uniform1f(this.u('uRgb'), fx.rgb)
     gl.uniform1f(this.u('uMonoMix'), fx.mono)
     gl.uniform1f(this.u('uDim'), fx.dim)
-    gl.uniform1i(this.u('uFit'), input.look.fit === 'blur' ? 1 : input.look.fit === 'bars' ? 2 : 0)
+    gl.uniform1i(this.u('uFit'), FIT_CODE[input.look.fit])
     gl.uniform1f(this.u('uTime'), input.time)
 
     const g = GRADES[input.look.grade]

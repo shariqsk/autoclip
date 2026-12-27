@@ -53,7 +53,7 @@ export interface SongAnalysis {
 }
 
 /** What the edit is about (see lib/edit/story.ts). */
-export type StoryId = 'classic' | 'comeback' | 'downfall' | 'aura' | 'rise' | 'heart' | 'play'
+export type StoryId = 'classic' | 'comeback' | 'downfall' | 'aura' | 'rise' | 'heart' | 'play' | 'repeat'
 
 export type ClipKind = 'video' | 'image'
 
@@ -170,6 +170,9 @@ export type VfxId =
   | 'flare'
   | 'vhs'
   | 'mirror'
+  | 'floodlight'
+  | 'blackout'
+  | 'focus'
 
 /** How playback speed changes across a shot. */
 export type SpeedRamp =
@@ -260,8 +263,16 @@ export interface CaptionLine {
   words: CaptionWord[]
   /** Title cards are big, centered and always styled 'impact'. */
   title?: boolean
-  /** A fighter nameplate: the words are the name, `sub` the line under it (record, nickname). */
+  /** A nameplate: the words are the name, `sub` the line under it (a record, a nickname, a role). */
   nameplate?: { sub: string }
+}
+
+/** Something said in a clip, in the clip's own time. */
+export interface SceneLine {
+  clipId: string
+  start: number
+  end: number
+  words: CaptionWord[]
 }
 
 export interface EditPlan {
@@ -278,11 +289,16 @@ export interface EditPlan {
   fadeOut?: number
   /** The story it was cut to tell. */
   story?: StoryId
+  /** A line from a scene spoken over it, and when it starts. */
+  line?: SceneLine & { at: number }
 }
 
-export type AspectId = '9:16' | '16:9' | '1:1' | '4:5'
-/** Fill: crop to fill the frame. Blur: the whole shot over a blurred copy. Bars: the whole shot on black. */
-export type FitMode = 'fill' | 'blur' | 'bars'
+export type AspectId = '9:16' | '16:9' | '1:1' | '4:5' | '4:3'
+/**
+ * Fill: crop to fill the frame. Blur: the whole shot over a blurred copy. Bars: the whole shot on black.
+ * Page: the whole shot laid on a white page, each one its own size.
+ */
+export type FitMode = 'fill' | 'blur' | 'bars' | 'page'
 
 export type Grade =
   'none' | 'punch' | 'teal-orange' | 'mono' | 'warm' | 'cold' | 'vintage' | 'neon' | 'bleach' | 'onyx' | 'dusk' | 'night' | 'ember' | 'mist'

@@ -91,7 +91,7 @@ describe('packs', () => {
   })
 
   it('never play the same idea twice running, and rest in between', () => {
-    for (const pack of PACKS.filter((p) => p.id !== 'clean' && p.id !== 'raw' && p.id !== 'tape')) {
+    for (const pack of PACKS.filter((p) => !['clean', 'raw', 'matchday', 'tape'].includes(p.id))) {
       const big = VFX_IDS.filter((id) => VFX[id].needs && !pack.base[id])
       const ideas = direct(run('aura'), pack).map((s) => big.filter((id) => s[id]).join('+'))
       const shown = ideas.slice(1, -1).filter(Boolean)

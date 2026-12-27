@@ -82,7 +82,7 @@ export interface Settings {
     /** Draw the title behind the people in shot. 'style' follows the edit style. */
     titleBehind: boolean | 'style'
   }
-  /** Fighter nameplate that slams in on the drop. */
+  /** Nameplate that slams in on the drop. */
   nameplate: { name: string; sub: string }
   /** "@handle" watermark in the corner. */
   handle: string
@@ -147,6 +147,7 @@ export const ASPECTS: { id: AspectId; label: string; note: string; w: number; h:
   { id: '9:16', label: 'Vertical', note: 'TikTok, Reels, Shorts', w: 9, h: 16 },
   { id: '16:9', label: 'Widescreen', note: 'YouTube, X', w: 16, h: 9 },
   { id: '1:1', label: 'Square', note: 'Feed posts', w: 1, h: 1 },
+  { id: '4:3', label: 'Classic', note: 'Old TV shape, for film, show and match edits', w: 4, h: 3 },
   { id: '4:5', label: 'Portrait', note: 'Instagram feed', w: 4, h: 5 },
 ]
 

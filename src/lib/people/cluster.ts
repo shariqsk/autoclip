@@ -12,9 +12,8 @@ const SAME = 0.6
 const FOLLOWED = 0.65
 /** How much of a smaller group may be seen next to a bigger one before they can't be one person: a face or two may have been misplaced. */
 const TOGETHER = 0.1
-/** How near a group has to be to someone found before to be them, and to be one more look of someone already matched. */
-const KNOWN = 0.5
-const ANOTHER_LOOK = 0.4
+/** Groups this near each other are the very same faces, found again. */
+const SAME_FACES = 0.15
 
 /** How near a stray face has to be to a person to be taken for them, and how much nearer than to the next one. */
 const LIKELY = { within: 0.72, margin: 0.1 }
@@ -166,31 +165,28 @@ function merge(groups: Group[]): Group[] {
   }
 }
 
-/** Whose each group is, of the people found before. A person can own several (they were merged by hand), and then those are one person again. */
-function recognise(groups: Group[], previous: Person[]): (Person | undefined)[] {
-  const matches = groups.map((g, i) => {
-    const centroid = centroidOf(g)
-    let person: Person | undefined
-    let d = KNOWN
-    for (const p of previous) {
-      for (const look of p.centroids) {
-        const here = distance(centroid, look)
-        if (here < d) {
-          d = here
-          person = p
-        }
-      }
+/**
+ * Whose each group is, of the people found before: whoever most of its faces were already marked as. How
+ * alike two people look says nothing about it, since strangers can look more alike than one person does in
+ * two lights, and someone new would get another's name and be kept in or out because of them. A person can
+ * own several groups (they were merged by hand), and stays one person.
+ */
+function recognise(groups: Group[], faces: Record<string, ClipFaces>, previous: Person[]): (Person | undefined)[] {
+  const byId = new Map(previous.map((p) => [p.id, p]))
+  const marked = new Set(Object.values(faces).flatMap((cf) => cf.sightings.map((f) => f.personId)))
+  // Searching a clip again finds the same faces without their marks.
+  const lost = previous.filter((p) => !marked.has(p.id))
+  return groups.map((g) => {
+    const votes = new Map<string, number>()
+    for (const { clipId, index } of g.members) {
+      const id = faces[clipId].sightings[index].personId
+      if (id && byId.has(id)) votes.set(id, (votes.get(id) ?? 0) + 1)
     }
-    return { i, person, d }
+    const [most] = [...votes].sort((x, y) => y[1] - x[1])
+    if (most) return byId.get(most[0])
+    const centroid = centroidOf(g)
+    return lost.find((p) => p.clipIds.some((id) => faces[id]) && p.centroids.some((look) => distance(centroid, look) < SAME_FACES))
   })
-  const known: (Person | undefined)[] = groups.map(() => undefined)
-  const taken = new Set<string>()
-  for (const { i, person, d } of matches.sort((a, b) => a.d - b.d)) {
-    if (!person || (taken.has(person.id) && d > ANOTHER_LOOK)) continue
-    taken.add(person.id)
-    known[i] = person
-  }
-  return known
 }
 
 export function findPeople(faces: Record<string, ClipFaces>, previous: Person[] = []): { people: Person[]; personOf: Map<string, string> } {
@@ -216,7 +212,7 @@ export function findPeople(faces: Record<string, ClipFaces>, previous: Person[] 
     if (first?.d < LIKELY.within && (second?.d ?? Infinity) - first.d > LIKELY.margin) people[first.i] = union(people[first.i], g)
   }
 
-  const known = recognise(people, previous)
+  const known = recognise(people, faces, previous)
   const byPerson = new Map<string, { prev?: Person; groups: Group[] }>()
   people.forEach((g, i) => {
     const prev = known[i]
@@ -229,11 +225,7 @@ export function findPeople(faces: Record<string, ClipFaces>, previous: Person[] 
   const personOf = new Map<string, string>()
   const found = [...byPerson].map(([id, { prev, groups: theirs }]): Person => {
     for (const m of theirs.flatMap((g) => g.members)) personOf.set(keyOf(m.clipId, m.index), id)
-    // Keep looks merged by hand even if this footage doesn't show them.
-    const centroids = [...theirs.map(centroidOf), ...(prev?.centroids ?? [])]
-      .filter((c, i, all) => all.findIndex((o) => distance(o, c) < 0.15) === i)
-      .slice(0, 8)
-      .map((c) => c.map((v) => Math.round(v * 10000) / 10000))
+    const centroids = theirs.slice(0, 8).map((g) => centroidOf(g).map((v) => Math.round(v * 10000) / 10000))
     return { ...NOBODY, ...prev, id, centroids }
   })
   return { people: recount(markFaces(faces, personOf), found), personOf }
@@ -261,7 +253,8 @@ export const markFaces = (faces: Record<string, ClipFaces>, personOf: Map<string
 
 /**
  * The people in these clips and no others, by the faces marked as theirs: anyone who was only in a clip
- * that's gone is gone too, and so is a portrait taken from one.
+ * that's gone is gone too. What was decided about someone goes with the clips it was decided on, and a
+ * portrait with the clip it's from.
  */
 export function recount(faces: Record<string, ClipFaces>, people: Person[]): Person[] {
   const seen = new Map<string, { sightings: number; seconds: number; clipIds: string[]; best: Person['best']; size: number }>()
@@ -281,7 +274,9 @@ export function recount(faces: Record<string, ClipFaces>, people: Person[]): Per
       const now = seen.get(p.id)
       if (!now) return []
       const { size: _size, seconds, ...counted } = now
-      return { ...p, ...counted, seconds: Math.round(seconds), thumb: faces[p.best.clipId] ? p.thumb : undefined }
+      const decided = p.decidedIn?.some((id) => now.clipIds.includes(id)) ? {} : { name: '', role: null, decidedIn: undefined }
+      const thumb = p.best.clipId === now.best.clipId ? p.thumb : undefined
+      return { ...p, ...counted, ...decided, seconds: Math.round(seconds), thumb }
     })
     .sort((a, b) => b.seconds - a.seconds)
 }

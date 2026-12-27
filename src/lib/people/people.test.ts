@@ -105,30 +105,63 @@ describe('finding people', () => {
     expect(after.some((p) => p.clipIds.includes('added'))).toBe(true)
   })
 
-  it('keeps names and roles when people are found again', () => {
-    const faces = footage()
-    const first = findPeople(faces).people
-    first[0] = { ...first[0], name: 'Islam', role: 'star' }
-    const again = findPeople(faces, first).people
-    expect(again[0]).toMatchObject({ id: first[0].id, name: 'Islam', role: 'star' })
-    expect(distance(again[0].centroids[0], first[0].centroids[0])).toBeLessThan(0.01)
+  /** People found in some footage, with its faces marked as theirs. */
+  const known = (faces: Record<string, ClipFaces>) => {
+    const { people, personOf } = findPeople(faces)
+    return { people, faces: markFaces(faces, personOf) }
+  }
+
+  it('keeps names and roles when more footage comes in', () => {
+    const { people, faces } = known(footage())
+    const [first] = people
+    const picked = { ...first, name: 'Red corner', role: 'star' as const, decidedIn: first.clipIds }
+    const again = findPeople({ ...faces, more: footage().b }, [picked, ...people.slice(1)]).people
+    expect(again).toHaveLength(3)
+    expect(again[0]).toMatchObject({ id: first.id, name: 'Red corner', role: 'star', sightings: 54 })
+  })
+
+  it('knows people when their clip is searched again', () => {
+    const [first, ...rest] = known(footage()).people
+    const picked = { ...first, role: 'cut' as const, decidedIn: first.clipIds }
+    expect(findPeople(footage(), [picked, ...rest]).people[0]).toMatchObject({ id: first.id, role: 'cut' })
+  })
+
+  it('never takes someone new for someone found before because they look alike', () => {
+    // Blurry faces: each is far from the next, which makes their averages nearer than one person's can be
+    // in two lights. Face by face, these are two people.
+    const r = rng(3)
+    const blurry = (look: number[]) =>
+      footage()
+        .a.sightings.slice(0, 30)
+        .map((f) => ({ ...f, descriptor: Float32Array.from(look, (v) => v + (r() - 0.5) * 0.1186) }))
+    const look = [...footage().a.sightings[0].descriptor]
+    const lookalike = look.map((v, i) => v + (i % 2 ? 0.03 : -0.03))
+    const { people, faces } = known({ old: { step: 0.5, sightings: blurry(look) } })
+    const [cut] = people
+    const picked = { ...cut, name: 'Kept out', role: 'cut' as const, decidedIn: ['old'], thumb: 'blob:old' }
+    const both = { ...faces, new: { step: 0.5, sightings: blurry(lookalike) } }
+    const found = findPeople(both, [picked])
+    const someone = found.people.find((p) => p.id === found.personOf.get('new#0'))!
+    expect(distance(someone.centroids[0], cut.centroids[0])).toBeLessThan(0.4)
+    expect(someone).toMatchObject({ name: '', role: null, clipIds: ['new'] })
+    expect(found.people.find((p) => p.id === cut.id)).toMatchObject({ role: 'cut', clipIds: ['old'] })
   })
 
   it('remembers people merged by hand as one person', () => {
-    const faces = footage()
-    const [a, b, c] = findPeople(faces).people
-    // Say the second and third are really the same person: merge them.
-    const merged = { ...b, name: 'Same guy', centroids: [...b.centroids, ...c.centroids] }
-    const again = findPeople(faces, [a, merged]).people
+    const { people, faces } = known(footage())
+    const [, b, c] = people
+    const merged = { ...b, name: 'Same person', decidedIn: b.clipIds }
+    for (const { sightings } of Object.values(faces)) for (const f of sightings) if (f.personId === c.id) f.personId = b.id
+    const again = findPeople(faces, [people[0], merged]).people
     expect(again).toHaveLength(2)
-    expect(again.find((p) => p.id === b.id)).toMatchObject({ name: 'Same guy', sightings: b.sightings + c.sightings })
+    expect(again.find((p) => p.id === b.id)).toMatchObject({ name: 'Same person', sightings: b.sightings + c.sightings })
   })
 })
 
 describe('the cast of the clips in the bin', () => {
   const found = findPeople(footage())
   const before = { people: found.people, faces: markFaces(footage(), found.personOf) }
-  const named = before.people.map((p, i) => ({ ...p, name: `Person ${i}`, thumb: `blob:${p.best.clipId}` }))
+  const named = before.people.map((p, i) => ({ ...p, name: `Person ${i}`, decidedIn: ['a'], thumb: `blob:${p.best.clipId}` }))
   const { b, ...left } = before.faces
   const after = { people: recount(left, named) }
 
@@ -147,6 +180,12 @@ describe('the cast of the clips in the bin', () => {
     expect(after.people[0]).toMatchObject({ id: named[0].id, name: 'Person 0', clipIds: ['a'], sightings: 30 })
     expect(after.people[0].best.clipId).toBe('a')
     expect(after.people.every((p) => p.thumb !== 'blob:b')).toBe(true)
+  })
+
+  it('forgets what was decided about someone along with the clips it was decided on', () => {
+    const decided = named.map((p) => ({ ...p, role: 'cut' as const, decidedIn: ['b'] }))
+    expect(recount(left, decided)[0]).toMatchObject({ id: named[0].id, name: '', role: null, thumb: undefined })
+    expect(recount(before.faces, decided)[0].role).toBe('cut')
   })
 
   it('has nobody in it once every clip is gone', () => {

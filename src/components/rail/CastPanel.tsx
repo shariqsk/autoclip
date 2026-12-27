@@ -134,7 +134,9 @@ export function CastPanel() {
     { part: 'crew', title: 'Around them', people: crew },
     { part: 'other', title: leads.length ? 'Everyone else' : 'People', people: all ? others : others.slice(0, 6) },
   ]
-  const byHand = people.some((p) => p.role === 'star' || p.role === 'side')
+  const byHand = people.some((p) => p.role)
+  // Most screen time first.
+  const keptOut = people[0]?.role === 'cut' || people[0]?.role === 'side'
 
   if (!hasVideo) return <p className="text-sm text-ink-3">Add some footage, then find the people in it here.</p>
 
@@ -176,7 +178,9 @@ export function CastPanel() {
         <>
           <p className="text-xs leading-snug text-ink-2">
             {!leads.length
-              ? "Nobody stands out, so the edit isn't about anyone in particular. Tap whoever it should be about."
+              ? keptOut
+                ? "You've kept out whoever is on screen the most. Tap them to make it about them, or let AutoClip pick again."
+                : "Nobody stands out, so the edit isn't about anyone in particular. Tap whoever it should be about."
               : `${cast.chosen ? 'The edit is about who you picked' : 'This is who your footage is about'}. Tap anyone to put them in or take them out.`}
           </p>
           {groups.map(

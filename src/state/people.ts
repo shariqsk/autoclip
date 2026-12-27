@@ -65,7 +65,7 @@ export async function findPeopleInFootage(opts: { quiet?: boolean } = {}) {
     }
     if (failed && !opts.quiet)
       toast(`Couldn't look for faces${failed === tried.size ? '' : ` in ${failed} of ${tried.size} clips`}: ${lastError}`, 'error')
-    if (!tried.size || failed < tried.size) await regroup(opts.quiet)
+    if (!tried.size || failed < tried.size) await regroup({ quiet: opts.quiet, searched: tried.size > 0 })
   } finally {
     scanning = false
     setState({ peopleScan: null })
@@ -73,18 +73,25 @@ export async function findPeopleInFootage(opts: { quiet?: boolean } = {}) {
 }
 
 /** Group every face found so far into people, keeping names and roles, and grab new portraits. */
-async function regroup(quiet = false) {
+async function regroup({ quiet, searched }: { quiet?: boolean; searched: boolean }) {
   const { faces, people: known } = getState()
   const { people, personOf } = await groupFaces(faces, known)
+  const marked = markFaces(faces, personOf)
+  const changed = Object.entries(marked).some(([id, { sightings }]) =>
+    sightings.some((f, i) => f.personId !== faces[id].sightings[i].personId),
+  )
   setState((s) => {
     // Clips may have gone, and people been picked or named, while this ran.
-    const left = Object.fromEntries(Object.entries(markFaces(faces, personOf)).filter(([id]) => s.faces[id]))
+    const left = Object.fromEntries(Object.entries(marked).filter(([id]) => s.faces[id]))
     const now = new Map(s.people.map((p) => [p.id, p]))
-    const kept = people.map((p) => ({ ...p, name: (now.get(p.id) ?? p).name, role: (now.get(p.id) ?? p).role }))
+    const kept = people.map((p) => {
+      const { name, role, decidedIn } = now.get(p.id) ?? p
+      return { ...p, name, role, decidedIn }
+    })
     return { faces: { ...s.faces, ...left }, people: recount(left, kept) }
   })
   if (!people.length && !quiet) toast('No faces big enough to recognize in this footage.', 'info')
-  playhead.whenStopped(facesFound)
+  if (searched || changed) playhead.whenStopped(facesFound)
   await portraits()
 }
 
@@ -102,7 +109,9 @@ export async function portraits() {
       list.map((p) => ({ t: (clip.offset ?? 0) + p.best.t, box: p.best.box })),
     ).catch(() => [])
     const thumbs = new Map(list.map((p, i) => [p.id, urls[i]]))
-    setState((st) => ({ people: st.people.map((p) => (thumbs.get(p.id) ? { ...p, thumb: thumbs.get(p.id) } : p)) }))
+    // By now their best face may be in another clip.
+    const fits = (p: Person) => p.best.clipId === clipId && thumbs.get(p.id)
+    setState((st) => ({ people: st.people.map((p) => (fits(p) ? { ...p, thumb: thumbs.get(p.id) } : p)) }))
   }
 }
 
@@ -120,7 +129,12 @@ function castIn({ faces, people }: Pick<AppState, 'faces' | 'people'>) {
 export const currentCast = (s: Pick<AppState, 'faces' | 'people'> = getState()): Cast => castIn(s).cast
 
 function setRoles(roleOf: (p: Person) => CastRole) {
-  setState((s) => ({ people: s.people.map((p) => ({ ...p, role: roleOf(p) })) }))
+  setState((s) => ({
+    people: s.people.map((p) => {
+      const role = roleOf(p)
+      return role === p.role ? p : { ...p, role, decidedIn: p.clipIds }
+    }),
+  }))
   recut()
 }
 
@@ -140,9 +154,9 @@ export function toggleCut(id: string) {
   setRoles((p) => (p.id !== id ? p.role : p.role === 'cut' ? null : 'cut'))
 }
 
-/** Go back to working out who it's about from the footage. */
+/** Go back to working out who it's about from the footage, with everyone in it. */
 export function pickMainPeople() {
-  setRoles((p) => (p.role === 'cut' ? 'cut' : null))
+  setRoles(() => null)
 }
 
 /** Tell AutoClip several people are really one (the same face side-on, or behind a glove). */
@@ -158,6 +172,7 @@ export function mergePeople(ids: string[]) {
     ...keep,
     name: group.find((p) => p.name)?.name ?? '',
     role: group.find((p) => p.role === 'star')?.role ?? group.find((p) => p.role)?.role ?? null,
+    decidedIn: group.some((p) => p.decidedIn) ? [...new Set(group.flatMap((p) => p.decidedIn ?? []))] : undefined,
     centroids: group.flatMap((p) => p.centroids).slice(0, 8),
     sightings: group.reduce((a, p) => a + p.sightings, 0),
     seconds: group.reduce((a, p) => a + p.seconds, 0),
@@ -180,7 +195,7 @@ export function mergePeople(ids: string[]) {
 }
 
 export function renamePerson(id: string, name: string) {
-  setState((s) => ({ people: s.people.map((p) => (p.id === id ? { ...p, name: name.slice(0, 32) } : p)) }))
+  setState((s) => ({ people: s.people.map((p) => (p.id === id ? { ...p, name: name.slice(0, 32), decidedIn: p.clipIds } : p)) }))
 }
 
 // Presence is worked out per clip and kept until the faces or the cast change.

@@ -1,5 +1,5 @@
 // 06 TEXT: captions (lyrics heard by Whisper, a subtitle file, or your own words on the beat), a title
-// card, the fighter nameplate for the drop, and your handle.
+// card, the nameplate for the drop, and your handle.
 
 import { FileText, Sparkles, Upload } from 'lucide-react'
 import { useRef } from 'react'

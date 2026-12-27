@@ -15,7 +15,7 @@ import { TextPanel } from './TextPanel'
 export type RailTab = 'style' | 'story' | 'effects' | 'footage' | 'format' | 'look' | 'text' | 'sound'
 
 const TABS: { id: RailTab; label: string; icon: LucideIcon; body: () => React.ReactNode }[] = [
-  { id: 'style', label: 'Style', icon: Clapperboard, body: () => <StyleList /> },
+  { id: 'style', label: 'Packs', icon: Clapperboard, body: () => <StyleList /> },
   { id: 'story', label: 'Story', icon: BookOpen, body: () => <StoryPanel /> },
   { id: 'effects', label: 'Effects', icon: WandSparkles, body: () => <EffectsPanel /> },
   { id: 'footage', label: 'Clips', icon: Film, body: () => <FootagePanel /> },

@@ -34,7 +34,7 @@ function FacesNote() {
       <div className="space-y-1.5">
         <Progress value={scan.fraction} />
         <p className="tag truncate">
-          {playing ? 'Waiting for you to pause to read the faces' : `Reading faces in ${scan.clip}, to know who's down and who's winning`}
+          {playing ? 'Waiting for you to pause to read the faces' : `Reading faces in ${scan.clip}, to know what each moment feels like`}
         </p>
       </div>
     )
@@ -121,8 +121,8 @@ export function StoryPanel() {
             }}
             options={[
               { value: 'slow', label: 'Slower', title: 'Hold every shot about twice as long' },
-              { value: 'style', label: 'Style', title: "The style's own pace" },
-              { value: 'fast', label: 'Faster', title: 'Cut about twice as often, down to the shortest shot the style allows' },
+              { value: 'style', label: 'Pack', title: "The pack's own pace" },
+              { value: 'fast', label: 'Faster', title: 'Cut about twice as often, down to the shortest shot the pack allows' },
             ]}
           />
         </div>
@@ -138,7 +138,7 @@ export function StoryPanel() {
             options={[
               { value: 'off', label: 'Off', title: 'Everything plays at its own speed' },
               { value: 'drop', label: 'On the drop', title: 'One slow moment, on the biggest hit, when there is movement worth seeing' },
-              { value: 'style', label: 'More', title: 'Wherever the style likes it: intros, poses and endings too' },
+              { value: 'style', label: 'More', title: 'Wherever the pack likes it: intros, poses and endings too' },
             ]}
           />
         </div>

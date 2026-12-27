@@ -6,6 +6,7 @@ import { styleTransitions } from '../lib/edit/transitions'
 import type { EffectId } from '../lib/fx/catalog'
 import { effectLevel, ownLevel, packFor, type Dress, type PackChoice } from '../lib/fx/stack'
 import type { TransitionType } from '../lib/types'
+import { recut } from './actions'
 import { playhead } from './playhead'
 import { activeDraft, getState, toast, updateSettings } from './store'
 
@@ -44,13 +45,16 @@ export function toggleTransition(dress: Dress, type: TransitionType) {
   updateSettings({ transitions: pool.includes(type) ? pool.filter((t) => t !== type) : [...pool, type] })
 }
 
-/** Choose a style, with its own effects and transitions: that's most of what you're choosing. */
+/** Choose a style, with its own story, pace, effects and transitions: that's what you're choosing. */
 export function pickStyle(id: StylePreset['id']) {
-  const { effects, transitions, pack } = getState().settings
-  updateSettings({ style: id, pack: 'style', effects: {}, transitions: null })
-  if (Object.keys(effects).length || transitions || pack !== 'style')
-    toast(`${getStyle(id).name} brought its own look.`, 'info', {
+  const { effects, transitions, pack, story, pace } = getState().settings
+  updateSettings({ style: id, pack: 'style', effects: {}, transitions: null, story: 'auto', pace: 'style' })
+  if (Object.keys(effects).length || transitions || pack !== 'style' || story !== 'auto' || pace !== 'style')
+    toast(`${getStyle(id).name} brought its own look and pace.`, 'info', {
       label: 'Keep mine',
-      run: () => updateSettings({ effects, transitions, pack }),
+      run: () => {
+        updateSettings({ effects, transitions, pack, story, pace })
+        recut()
+      },
     })
 }

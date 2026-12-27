@@ -1,11 +1,18 @@
 import { updateSettings, useApp } from '../../state/store'
 import { Section, Seg, Slider, SliderBank, Toggle } from '../ui'
+import { LinePanel } from './LinePanel'
 import { VoicePanel } from './VoicePanel'
 
 export function SoundPanel() {
   const s = useApp((st) => st.settings)
   return (
     <>
+      <Section
+        title="A line from a scene"
+        note="Something said in your footage leads: the speaker in sync, cutaways between, the words on screen."
+      >
+        <LinePanel />
+      </Section>
       <Section title="Mix">
         <SliderBank>
           <Slider label="Music" value={s.musicVolume} max={1.2} onChange={(musicVolume) => updateSettings({ musicVolume })} />

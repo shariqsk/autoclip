@@ -1,14 +1,16 @@
-// The styles, grouped by feeling (Hype, Cinematic, Chill, then any learned from your edits) and drawn
+// The packs, grouped by the kind of edit they make (then any learned from your edits) and drawn
 // for each layout: keys with an LED on Deck, a list on Studio, round stickers on Flyer, chips on Glass.
-// Under them, what the chosen style actually does, in plain words. Picking one re-cuts the current take.
+// Under them, what the chosen pack actually does, in plain words. Picking one re-cuts the current take.
 
 import { Check, Sparkles, Trash2 } from 'lucide-react'
+import { useMemo } from 'react'
 import { useLook } from '../../hooks/useTheme'
 import { styleFeatures } from '../../lib/edit/describe'
 import { getStyle, STYLE_GROUPS, type StylePreset } from '../../lib/edit/presets'
-import { makeEdit } from '../../state/actions'
+import { suits } from '../../lib/edit/suits'
+import { footageOf, makeEdit, readyClips } from '../../state/actions'
 import { pickStyle } from '../../state/effects'
-import { setState, updateSettings, useApp } from '../../state/store'
+import { getState, setState, updateSettings, useApp } from '../../state/store'
 import { getSavedStyle, removeLearnedStyle, useAllStyles, useSavedStyles } from '../../state/styles'
 import { cx } from '../format'
 
@@ -28,15 +30,38 @@ export function ArcSketch({ style, className }: { style: StylePreset; className?
   )
 }
 
+function choose(id: StylePreset['id']) {
+  const { settings, song } = getState()
+  if (id === settings.style) return
+  pickStyle(id)
+  if (song?.analysis) makeEdit({ recut: true })
+}
+
+/** The packs made for footage like this, once it's been watched. */
+function Suggested() {
+  const current = useApp((s) => s.settings.style)
+  const clips = useApp((s) => s.clips)
+  const faces = useApp((s) => s.faces)
+  const content = useApp((s) => s.content)
+  // Reading a clip's faces and shot types starts from the store, so these say when to look again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ids = useMemo(() => (clips.some((c) => c.status !== 'ready') ? [] : suits(readyClips().map(footageOf))), [clips, faces, content])
+  if (!ids.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Suits your footage">
+      <span className="tag">Suits your footage</span>
+      {ids.map((id) => (
+        <button key={id} className="opt" data-on={current === id} aria-pressed={current === id} onClick={() => choose(id)}>
+          {getStyle(id).name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function StyleGrid() {
   const styles = useAllStyles()
   const current = useApp((s) => s.settings.style)
-  const hasSong = useApp((s) => !!s.song?.analysis)
-  const pick = (id: StylePreset['id']) => {
-    if (id === current) return
-    pickStyle(id)
-    if (hasSong) makeEdit({ recut: true })
-  }
   // Letters run on across the groups (A, B, C… on Deck's keys).
   const groups = STYLE_GROUPS.map((g) => ({ ...g, styles: styles.filter((s) => (s.group ?? 'mine') === g.id) })).filter(
     (g) => g.styles.length,
@@ -47,10 +72,10 @@ function StyleGrid() {
       {groups.map((g, i) => (
         <section key={g.id} className="style-group space-y-1.5" aria-label={g.name}>
           <div className="flex items-baseline gap-2">
-            <span className="style-group-name text-xs font-semibold">{g.name}</span>
+            <span className="style-group-name shrink-0 text-xs font-semibold">{g.name}</span>
             <span className="tag truncate">{g.note}</span>
           </div>
-          <StyleItems styles={g.styles} current={current} pick={pick} from={starts[i]} />
+          <StyleItems styles={g.styles} current={current} pick={choose} from={starts[i]} />
         </section>
       ))}
     </div>
@@ -180,7 +205,7 @@ function LearnBar() {
             title={`Delete ${mine.preset.name}`}
             aria-label={`Delete ${mine.preset.name}`}
             onClick={() => {
-              if (!confirm(`Delete the ${mine.preset.name} style?`)) return
+              if (!confirm(`Delete the ${mine.preset.name} pack?`)) return
               removeLearnedStyle(mine.preset.id)
               updateSettings({ style: 'hype' })
               if (hasSong) makeEdit({ recut: true })
@@ -191,7 +216,7 @@ function LearnBar() {
         </div>
       )}
       <button className="btn learn-open w-full" onClick={() => setState({ learn: { styleId: null } })}>
-        <Sparkles className="size-3.5" /> Learn a style from your edits
+        <Sparkles className="size-3.5" /> Learn a pack from your edits
       </button>
     </div>
   )
@@ -200,6 +225,7 @@ function LearnBar() {
 export function StyleList() {
   return (
     <>
+      <Suggested />
       <StyleGrid />
       <StyleCard />
       <LearnBar />

@@ -6,7 +6,7 @@ import { useMemo } from 'react'
 import { spreadWords } from '../../lib/captions/parse'
 import { removeShot, repick, splitShot, swapClip, updateShot } from '../../lib/edit/ops'
 import { TRANSITION_NAMES } from '../../lib/edit/presets'
-import { sourceDuration } from '../../lib/edit/speed'
+import { HELD, isHeld, sourceDuration } from '../../lib/edit/speed'
 import { VFX, VFX_IDS } from '../../lib/fx/catalog'
 import type { Clip, EditPlan, Shot, SpeedRamp, TransitionType, VfxId } from '../../lib/types'
 import { useRenderProject } from '../../hooks/useRenderProject'
@@ -16,11 +16,12 @@ import { setState, useApp } from '../../state/store'
 import { cx, fmtTime, PHASE_NAMES } from '../format'
 import { Seg, Slider } from '../ui'
 
-type SpeedMode = 'normal' | 'slow' | 'velocity' | 'freeze'
+type SpeedMode = 'normal' | 'slow' | 'velocity' | 'freeze' | 'still'
 
 function speedMode(s: SpeedRamp): SpeedMode {
   if (s.kind === 'velocity') return 'velocity'
   if (s.kind === 'ease-in' || s.kind === 'freeze') return 'freeze'
+  if (isHeld(s)) return 'still'
   return s.speed < 0.95 ? 'slow' : 'normal'
 }
 
@@ -29,6 +30,7 @@ const SPEEDS: Record<SpeedMode, SpeedRamp> = {
   slow: { kind: 'constant', speed: 0.5 },
   velocity: { kind: 'velocity', fast: 1.6, slow: 0.35 },
   freeze: { kind: 'freeze', from: 0.4, at: 0.45 },
+  still: HELD,
 }
 
 function InPoint({ shot, clip }: { shot: Shot; clip: Clip }) {
@@ -223,9 +225,10 @@ function ShotInspector({ shot, index, plan }: { shot: Shot; index: number; plan:
             { value: 'slow', label: 'Slow' },
             { value: 'velocity', label: 'Ramp', title: 'Fast, slow, fast' },
             { value: 'freeze', label: 'Freeze', title: 'Slow motion into a freeze-frame' },
+            { value: 'still', label: 'Still', title: 'One frame, held like a photo' },
           ]}
         />
-        {shot.speed.kind === 'constant' && (
+        {shot.speed.kind === 'constant' && !isHeld(shot.speed) && (
           <Slider
             label="Rate"
             value={shot.speed.speed}

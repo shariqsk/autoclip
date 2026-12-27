@@ -11,6 +11,7 @@ import { desktop } from '../lib/desktop'
 import { fitToSize, shrinkFor } from '../lib/render/budget'
 import type { AspectId } from '../lib/types'
 import { useRenderProject } from '../hooks/useRenderProject'
+import { lineSound } from '../state/lines'
 import { voiceoverAt } from '../state/derive'
 import { castFramed } from '../state/people'
 import { playhead } from '../state/playhead'
@@ -119,6 +120,7 @@ async function buildMix(plan: NonNullable<ReturnType<typeof useRenderProject>['p
     clipAudio: s.settings.clipAudio,
     clipBuffers,
     voiceovers,
+    line: await lineSound(plan),
   })
 }
 

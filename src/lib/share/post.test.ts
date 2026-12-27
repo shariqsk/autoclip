@@ -6,7 +6,7 @@ const base: PostInput = {
   subjects: ['Islam Makhachev'],
   title: 'Main Event',
   song: 'Wallows - Bad Dream',
-  style: { id: 'spotlight', name: 'Spotlight', group: 'cinematic' },
+  style: { id: 'spotlight', name: 'Spotlight', group: 'screen' },
   seed: 3,
 }
 

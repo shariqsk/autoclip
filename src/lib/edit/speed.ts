@@ -7,6 +7,11 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** A frame of footage held like a photo. */
+export const HELD: SpeedRamp = { kind: 'constant', speed: 0 }
+
+export const isHeld = (ramp: SpeedRamp): boolean => ramp.kind === 'constant' && ramp.speed === 0
+
 /** Playback speed at fraction `x` (0–1) through the shot. */
 export function speedAt(ramp: SpeedRamp, x: number): number {
   switch (ramp.kind) {
@@ -30,6 +35,7 @@ const SMOOTH = 20
 
 /** A ramp slowed no further than this footage can take. */
 export function watchable(ramp: SpeedRamp, fps: number): SpeedRamp {
+  if (isHeld(ramp)) return ramp
   const slowest = Math.min(0.75, Math.max(0.4, SMOOTH / Math.max(1, fps || 30)))
   switch (ramp.kind) {
     case 'constant':
@@ -43,9 +49,9 @@ export function watchable(ramp: SpeedRamp, fps: number): SpeedRamp {
   }
 }
 
-/** Whether any of it plays slower than life. */
+/** Whether any of it plays slower than life. A held frame doesn't play at all. */
 export const slows = (ramp: SpeedRamp): boolean =>
-  ramp.kind === 'constant' ? ramp.speed < 0.95 : ramp.kind === 'velocity' ? ramp.slow < 0.95 : ramp.from < 0.95
+  ramp.kind === 'constant' ? ramp.speed < 0.95 && !isHeld(ramp) : ramp.kind === 'velocity' ? ramp.slow < 0.95 : ramp.from < 0.95
 
 const STEPS = 48
 
@@ -73,6 +79,7 @@ export function sourceDuration(ramp: SpeedRamp, duration: number): number {
 export function describeSpeed(ramp: SpeedRamp): string {
   switch (ramp.kind) {
     case 'constant':
+      if (isHeld(ramp)) return 'Held like a photo'
       return ramp.speed === 1 ? 'Normal speed' : `${Math.round(ramp.speed * 100)}% speed`
     case 'velocity':
       return `Velocity ramp (${ramp.fast}× → ${ramp.slow}× → ${ramp.fast}×)`

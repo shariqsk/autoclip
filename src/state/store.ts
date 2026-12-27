@@ -4,7 +4,7 @@
 
 import { useSyncExternalStore } from 'react'
 import type { StyleId } from '../lib/edit/presets'
-import type { CaptionLine, CaptionWord, Clip, ClipContent, ClipFaces, EditPlan, Person, SongAnalysis } from '../lib/types'
+import type { CaptionLine, CaptionWord, Clip, ClipContent, ClipFaces, EditPlan, Person, SceneLine, SongAnalysis } from '../lib/types'
 import { loadSettings, saveSettings, type Settings } from './settings'
 
 export interface Song {
@@ -85,6 +85,10 @@ export interface AppState {
   people: Person[]
   /** Looking for people: how far along, or null when idle. */
   peopleScan: { done: number; total: number; fraction: number; clip: string } | null
+  /** What's said in each clip that's been listened to, by clip id. */
+  heard: Record<string, CaptionWord[]>
+  /** The line from a scene the edit is cut to. */
+  line: SceneLine | null
   /** Shot types found in each clip, by clip id. */
   content: Record<string, ClipContent>
   /** Reading shot types: how far along (downloading the model first, once), or null when idle. */
@@ -122,6 +126,8 @@ const initial: AppState = {
   faces: {},
   people: [],
   peopleScan: null,
+  heard: {},
+  line: null,
   content: {},
   contentScan: null,
   selectedShotId: null,

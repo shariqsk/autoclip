@@ -88,7 +88,7 @@ function LearnBody({ styleId }: { styleId: string | null }) {
       measure,
     })),
   )
-  const [name, setName] = useState(existing?.preset.name ?? 'My style')
+  const [name, setName] = useState(existing?.preset.name ?? 'My pack')
   const inputRef = useRef<HTMLInputElement>(null)
   const counter = useRef(0)
 
@@ -113,16 +113,16 @@ function LearnBody({ styleId }: { styleId: string | null }) {
 
   const measures = refs.flatMap((r) => (r.measure ? [r.measure] : []))
   const reading = refs.some((r) => r.status === 'reading')
-  const learned = measures.length ? learnStyle(measures, { id: styleId ?? 'learned-preview', name: name.trim() || 'My style' }) : null
+  const learned = measures.length ? learnStyle(measures, { id: styleId ?? 'learned-preview', name: name.trim() || 'My pack' }) : null
 
   const save = () => {
     if (!learned) return
     const id = styleId ?? newLearnedId(name)
-    const preset = { ...learned.preset, id: id as typeof learned.preset.id, name: name.trim() || 'My style' }
+    const preset = { ...learned.preset, id: id as typeof learned.preset.id, name: name.trim() || 'My pack' }
     saveLearnedStyle({ preset, facts: learned.facts, basedOn: learned.basedOn, references: measures })
     updateSettings({ style: preset.id })
     setState({ learn: null })
-    toast(`${preset.name} is ready. It's in your styles.`, 'success')
+    toast(`${preset.name} is ready. It's with your packs.`, 'success')
     if (getState().song?.analysis && getState().clips.some((c) => c.status === 'ready')) makeEdit({ recut: true })
   }
 
@@ -228,12 +228,7 @@ export function LearnDialog() {
   const learn = useApp((s) => s.learn)
   if (!learn) return null
   return (
-    <Modal
-      wide
-      onClose={() => setState({ learn: null })}
-      title={learn.styleId ? 'Teach it more' : 'Learn a style'}
-      kicker="From your edits"
-    >
+    <Modal wide onClose={() => setState({ learn: null })} title={learn.styleId ? 'Teach it more' : 'Learn a pack'} kicker="From your edits">
       <LearnBody styleId={learn.styleId} />
     </Modal>
   )

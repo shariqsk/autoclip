@@ -9,7 +9,7 @@ import type { AssignableClip } from '../lib/edit/assign'
 import { makePlan } from '../lib/edit/plan'
 import { getStyle } from '../lib/edit/presets'
 import { newSeed } from '../lib/edit/rng'
-import { pickStory } from '../lib/edit/story'
+import { autoStory } from '../lib/edit/story'
 import { speak, toWhisperPcm, transcribe, type ModelStatus } from '../lib/ml/client'
 import type { CaptionLine, Clip, EditPlan, SongAnalysis } from '../lib/types'
 import { clearSaved } from './persist'
@@ -185,7 +185,9 @@ export function removeClip(id: string) {
   setState((s) => {
     const { [id]: _gone, ...faces } = s.faces
     const { [id]: _read, ...content } = s.content
-    return { clips: s.clips.filter((c) => c.id !== id), faces, content }
+    const { [id]: _said, ...heard } = s.heard
+    const line = s.line?.clipId === id ? null : s.line
+    return { clips: s.clips.filter((c) => c.id !== id), faces, content, heard, line }
   })
   if (activeDraft()?.plan.shots.some((shot) => shot.clipId === id)) footageChanged()
 }
@@ -323,7 +325,7 @@ function songToCut(analysis: SongAnalysis, drop: number | null): SongAnalysis {
 }
 
 /** Everything known about a clip that bears on where it goes in the edit. */
-function footageOf(c: Clip): AssignableClip {
+export function footageOf(c: Clip): AssignableClip {
   const clip = { id: c.id, analysis: c.analysis! }
   const cast = castPresence(clip)
   return {
@@ -349,8 +351,12 @@ export function facesFound() {
   if (!d || !analysis || s.settings.story === 'classic') return
   const better =
     s.settings.story !== 'auto' ||
-    pickStory(songToCut(analysis, s.dropOverride), { start: d.plan.songStart, end: d.plan.songEnd }, readyClips().map(footageOf)) !==
-      d.plan.story
+    autoStory(
+      getStyle(d.style),
+      songToCut(analysis, s.dropOverride),
+      { start: d.plan.songStart, end: d.plan.songEnd },
+      readyClips().map(footageOf),
+    ) !== d.plan.story
   if (better) footageChanged()
 }
 
@@ -382,10 +388,12 @@ export function makeEdit(opts: { remix?: boolean; recut?: boolean; seed?: number
     variety: s.settings.variety,
     seed: opts.seed ?? newSeed(),
     window: s.windowOverride ?? undefined,
+    line: s.line ?? undefined,
     locked: opts.remix && current && current.style === style ? current.plan.shots.filter((x) => x.locked) : undefined,
   })
   if (opts.recut && current && !current.edited && !current.starred) {
-    const name = current.name.replace(/^\S+/, getStyle(style).name)
+    const was = getStyle(current.style).name
+    const name = current.name.startsWith(was) ? getStyle(style).name + current.name.slice(was.length) : current.name
     updateDraft(current.id, { plan, style, name, thumb: undefined, captionsOverride: undefined, past: [], future: [] })
     setState({ selectedShotId: null })
   } else {
@@ -530,7 +538,7 @@ export function captionsFor(d: Draft, s: CaptionInputs = getState()): CaptionLin
   if (d.captionsOverride) return d.captionsOverride
   const c = s.settings.captions
   const { songStart, songEnd } = d.plan
-  const lines: CaptionLine[] = []
+  let lines: CaptionLine[] = []
   if (c.source === 'auto' && s.words)
     lines.push(
       ...toEditTime(groupWords(s.words.words.filter((w) => w.start >= songStart - 0.5 && w.end <= songEnd + 0.5)), songStart, songEnd),
@@ -575,6 +583,14 @@ export function captionsFor(d: Draft, s: CaptionInputs = getState()): CaptionLin
       words: [{ text: plate.name.trim(), start: hero.start, end: hero.end }],
       nameplate: { sub: plate.sub.trim() },
     })
+  }
+  const { line } = d.plan
+  if (line) {
+    // What's being said is what's on screen: nothing else is written over it.
+    const later = line.at - line.start
+    const until = line.at + line.end - line.start
+    lines = lines.filter((l) => l.title || l.nameplate || l.end <= line.at || l.start >= until)
+    lines.push(...toEditTime(groupWords(line.words), -later, songEnd - songStart - later))
   }
   // A title card takes the screen on its own: other captions sit out while it's up.
   const title = lines.find((l) => l.title)
@@ -655,6 +671,8 @@ export function resetProject() {
     clips: [],
     faces: {},
     content: {},
+    heard: {},
+    line: null,
     people: [],
     drafts: [],
     activeDraftId: null,

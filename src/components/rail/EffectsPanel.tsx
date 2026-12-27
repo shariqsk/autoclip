@@ -1,4 +1,4 @@
-// Every effect and transition, sampled on your own footage: start from a pack, then tap to add or
+// Every effect and transition, sampled on your own footage: start from a set, then tap to add or
 // remove. Nothing here moves a cut, so it all shows straight away.
 
 import { useMemo } from 'react'
@@ -96,7 +96,7 @@ function Transitions({ dress, painter }: { dress: Dress; painter: SwatchPainter 
         value={mode}
         onChange={(m) => updateSettings({ transitions: m === 'style' ? null : m === 'cuts' ? [] : (pool ?? ownTransitions(dress)) })}
         options={[
-          { value: 'style', label: 'Pack', title: 'The ones that go with the look' },
+          { value: 'style', label: 'Auto', title: 'The ones that go with the effect set' },
           { value: 'mine', label: 'Mine', title: 'Only the ones ticked below' },
           { value: 'cuts', label: 'Hard cuts', title: 'No transitions at all' },
         ]}
@@ -122,8 +122,8 @@ export function EffectsPanel() {
   return (
     <>
       <Section
-        title="Packs"
-        note="Effects, colour and transitions that belong together. Each big moment gets a different idea."
+        title="Effect sets"
+        note="Effects, colour and transitions that belong together. Each big moment gets a different idea. Your cuts stay put."
         aside={<span className="tag">{count ? `${count} on` : 'None on'}</span>}
       >
         <div className="grid grid-cols-2 gap-1.5">

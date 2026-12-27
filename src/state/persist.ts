@@ -8,7 +8,7 @@
 import { decodeAudioFile } from '../lib/audio/decode'
 import { currentTransition } from '../lib/edit/transitions'
 import { setSongFile } from './actions'
-import type { CaptionLine, CaptionWord, ClipAnalysis, ClipContent, ClipFaces, Person, SongAnalysis } from '../lib/types'
+import type { CaptionLine, CaptionWord, ClipAnalysis, ClipContent, ClipFaces, Person, SceneLine, SongAnalysis } from '../lib/types'
 import { getState, setState, subscribe, type AppState, type Draft } from './store'
 
 const DB = 'autoclip'
@@ -52,6 +52,9 @@ export interface SavedProject {
   people?: (Omit<Person, 'thumb'> & { thumb?: Blob })[]
   /** Shot types read from each clip. Absent in older projects. */
   content?: Record<string, ClipContent>
+  /** What's said in the clips, and the line the edit is cut to. Absent in older projects. */
+  heard?: Record<string, CaptionWord[]>
+  line?: SceneLine | null
 }
 
 let database: Promise<IDBDatabase> | null = null
@@ -192,6 +195,8 @@ async function snapshot(s: AppState): Promise<SavedProject | null> {
     fileCaptionsName: s.fileCaptionsName,
     faces: Object.fromEntries(Object.entries(s.faces).filter(([id]) => ready.some((c) => c.id === id))),
     content: Object.fromEntries(Object.entries(s.content).filter(([id]) => ready.some((c) => c.id === id))),
+    heard: Object.fromEntries(Object.entries(s.heard).filter(([id]) => ready.some((c) => c.id === id))),
+    line: s.line,
     people: await Promise.all(
       s.people.map(async ({ thumb, ...p }) => ({
         ...p,
@@ -204,7 +209,18 @@ async function snapshot(s: AppState): Promise<SavedProject | null> {
 let timer: ReturnType<typeof setTimeout> | null = null
 let last: Pick<
   AppState,
-  'song' | 'clips' | 'drafts' | 'activeDraftId' | 'words' | 'fileCaptions' | 'dropOverride' | 'faces' | 'people' | 'content'
+  | 'song'
+  | 'clips'
+  | 'drafts'
+  | 'activeDraftId'
+  | 'words'
+  | 'fileCaptions'
+  | 'dropOverride'
+  | 'faces'
+  | 'people'
+  | 'content'
+  | 'heard'
+  | 'line'
 > | null = null
 
 /** Save shortly after anything worth saving changes, once nothing is still being analyzed. */
@@ -222,7 +238,9 @@ export function startAutosave() {
       s.dropOverride !== last.dropOverride ||
       s.faces !== last.faces ||
       s.people !== last.people ||
-      s.content !== last.content
+      s.content !== last.content ||
+      s.heard !== last.heard ||
+      s.line !== last.line
     if (!changed) return
     last = s
     if (s.song?.status !== 'ready' || s.clips.some((c) => c.status === 'queued' || c.status === 'analyzing')) return
@@ -273,6 +291,8 @@ export async function restore(p: SavedProject) {
     dropOverride: p.dropOverride,
     faces: p.faces ?? {},
     content: p.content ?? {},
+    heard: p.heard ?? {},
+    line: p.line ?? null,
     people: (p.people ?? []).map(({ thumb, ...person }) => ({
       ...person,
       centroids: person.centroids ?? [],

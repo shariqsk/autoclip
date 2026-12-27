@@ -73,6 +73,9 @@ export function removeShot(plan: EditPlan, id: string): EditPlan {
   return { ...plan, shots }
 }
 
+/** How much footage around a held frame counts as shown, in seconds. */
+const FRAME = 0.5
+
 export interface MomentClip {
   id: string
   kind: 'video' | 'image'
@@ -85,6 +88,8 @@ export function bestMoment(clip: MomentClip, srcDur: number, used: [number, numb
   if (clip.kind === 'image' || a.times.length < 2) return 0
   const dt = a.times[1] - a.times[0]
   const ranges = watchedRanges(a)
+  // A held frame uses no footage, but its moment still has to be looked at.
+  const length = Math.max(FRAME, srcDur)
   let best = { score: -Infinity, s: ranges[0][0] }
   for (const [from, to] of ranges) {
     for (let s = from; s + srcDur <= to - 0.04; s += Math.max(0.1, dt / 2)) {
@@ -94,9 +99,9 @@ export function bestMoment(clip: MomentClip, srcDur: number, used: [number, numb
       let sum = 0
       for (let i = i0; i < Math.min(a.interest.length, i1); i++) sum += a.interest[i]
       let score = sum / (i1 - i0)
-      for (const [u0, u1] of used) score -= 1.2 * (Math.max(0, Math.min(s + srcDur, u1) - Math.max(s, u0)) / srcDur)
+      for (const [u0, u1] of used) score -= 1.2 * (Math.max(0, Math.min(s + length, u1) - Math.max(s, u0)) / length)
       // "Next best": skip the current pick and anything that scores better than it.
-      if (after >= 0 && Math.abs(s - after) < srcDur * 0.6) score -= 2
+      if (after >= 0 && Math.abs(s - after) < length * 0.6) score -= 2
       if (score > best.score) best = { score, s }
     }
   }
@@ -106,7 +111,7 @@ export function bestMoment(clip: MomentClip, srcDur: number, used: [number, numb
 function usedWindows(plan: EditPlan, clipId: string, except: string): [number, number][] {
   return plan.shots
     .filter((s) => s.clipId === clipId && s.id !== except)
-    .map((s) => [s.srcStart, s.srcStart + sourceDuration(s.speed, s.end - s.start)])
+    .map((s) => [s.srcStart, s.srcStart + Math.max(FRAME, sourceDuration(s.speed, s.end - s.start))])
 }
 
 /** Swap a shot to another clip, at that clip's best unused moment for this length. */

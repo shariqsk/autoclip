@@ -20,6 +20,6 @@ describe('styleFeatures', () => {
   })
 
   it('files every built-in style under a group', () => {
-    for (const s of STYLES) expect(['hype', 'cinematic', 'chill']).toContain(s.group)
+    for (const s of STYLES) expect(['sport', 'screen', 'memories', 'music']).toContain(s.group)
   })
 })

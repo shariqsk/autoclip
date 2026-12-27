@@ -1,12 +1,26 @@
 // The auto-editor: song analysis + clip analyses + a style → a complete edit plan.
 
-import type { CaptionLine, ContentMix, EditPlan, Hit, Shot, ShotFx, SongAnalysis, SpeedRamp, Transition, TransitionType } from '../types'
+import type {
+  CaptionLine,
+  ContentMix,
+  EditPlan,
+  Hit,
+  Shot,
+  ShotFx,
+  SceneLine,
+  SongAnalysis,
+  SpeedRamp,
+  Transition,
+  TransitionType,
+} from '../types'
 import { assignFootage, type AssignableClip, type Assignment, type Flow } from './assign'
+import { cutToLine, leadFor, lineStart } from './line'
 import { longestTake } from './nature'
 import { getStyle, type StyleId, type StylePreset } from './presets'
 import { createRng, weightedPick, type Rng } from './rng'
-import { buildHits, buildSlots, type Slot } from './slots'
-import { moodFx, moodSpeed, pickStory, tellStory, type StoryChoice } from './story'
+import { buildGrid, buildHits, buildSlots, type Slot } from './slots'
+import { HELD } from './speed'
+import { moodFx, autoStory, moodSpeed, tellStory, type StoryChoice } from './story'
 import { sameMoment, transitionLength } from './transitions'
 import { chooseWindow, type LengthChoice, type SongWindow } from './window'
 
@@ -35,6 +49,8 @@ export interface PlanOptions {
   collage?: boolean
   /** Where shots may play slower than life: nowhere, on the drop, or wherever the style likes. */
   slowMotion?: SlowMotion
+  /** A line from a scene to cut to. */
+  line?: SceneLine
 }
 
 export type SlowMotion = 'off' | 'drop' | 'style'
@@ -45,7 +61,8 @@ const NORMAL: SpeedRamp = { kind: 'constant', speed: 1 }
 
 /** One slow moment means something; a slow edit is just slow. By default only the drop gets one. */
 function speedFor(slot: Slot, style: StylePreset, beatPeriod: number, slowMotion: SlowMotion): SpeedRamp {
-  if (slowMotion === 'off' || slot.take) return NORMAL
+  if (slot.show === 'still') return HELD
+  if (slowMotion === 'off' || slot.take || slot.loop || slot.show) return NORMAL
   if (slowMotion === 'drop') return slot.role === 'hero' ? style.hero.speed : NORMAL
   const own = moodSpeed(slot)
   if (own) return own
@@ -114,21 +131,30 @@ const shotId = () => `s${Date.now().toString(36)}${(shotCounter++).toString(36)}
 export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: PlanOptions): EditPlan {
   const style = getStyle(opts.style)
   const rng = createRng(opts.seed)
-  const window = opts.window ?? chooseWindow(song, opts.length)
+  const line = clips.some((c) => c.id === opts.line?.clipId && c.pin !== 'skip') ? opts.line : undefined
+  const window = opts.window ?? chooseWindow(song, opts.length, line ? leadFor(line) : style.lead)
   const beatPeriod = 60 / Math.max(40, song.bpm)
 
-  const story = opts.story === 'auto' ? pickStory(song, window, clips) : (opts.story ?? 'classic')
-  const slots = tellStory(buildSlots(song, window, style, rng, { hitCuts: opts.hitCuts, pace: opts.pace }), story, longestTake(clips))
+  const story = opts.story === 'auto' ? autoStory(style, song, window, clips) : (opts.story ?? 'classic')
+  const told = tellStory(buildSlots(song, window, style, rng, { hitCuts: opts.hitCuts, pace: opts.pace }), story, {
+    longestTake: longestTake(clips),
+    grid: buildGrid(song, window),
+    pace: opts.pace,
+  })
+  const { slots, speaking } = line ? cutToLine(told, line, clips) : { slots: told, speaking: new Map<number, Assignment>() }
   const dropAt = slots.find((s) => s.role === 'hero')?.start ?? 0
   const speeds = slots.map((s) => speedFor(s, style, beatPeriod, opts.slowMotion ?? 'drop'))
 
+  const fixed = new Map(speaking)
+  for (const [i, a] of speaking) speeds[i] = a.speed
   // Locked shots keep their footage if their slot still exists.
-  const fixed = new Map<number, Assignment>()
+  const kept = new Map<number, Shot>()
   for (const shot of opts.locked ?? []) {
     const i = slots.findIndex((s) => Math.abs(s.start - shot.start) < 0.03)
     if (i >= 0 && clips.some((c) => c.id === shot.clipId)) {
       fixed.set(i, { clipId: shot.clipId, srcStart: shot.srcStart, speed: shot.speed })
       speeds[i] = shot.speed
+      kept.set(i, shot)
     }
   }
 
@@ -138,26 +164,25 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
     fixed,
     mix: opts.mix,
   })
-  const lockedByIndex = new Map([...fixed.keys()].map((i) => [i, opts.locked!.find((l) => Math.abs(l.start - slots[i].start) < 0.03)!]))
 
   const shots: Shot[] = []
   slots.forEach((slot, i) => {
     const a = assignments[i]
     if (!a) return
-    const kept = lockedByIndex.get(i)
+    const lock = kept.get(i)
     shots.push({
-      id: kept?.id ?? shotId(),
+      id: lock?.id ?? shotId(),
       clipId: a.clipId,
       start: slot.start,
       end: slot.end,
       srcStart: a.srcStart,
       speed: a.speed,
-      transition: kept?.transition ?? transitionFor(slots, i, style, beatPeriod, rng),
-      fx: kept?.fx ?? moodFx(fxFor(slot, style), story, slot, dropAt),
-      fxByHand: kept?.fxByHand,
-      vfx: kept?.vfx,
+      transition: lock?.transition ?? transitionFor(slots, i, style, beatPeriod, rng),
+      fx: lock?.fx ?? moodFx(fxFor(slot, style), story, slot, dropAt),
+      fxByHand: lock?.fxByHand,
+      vfx: lock?.vfx,
       reason: slot.reason,
-      locked: !!kept,
+      locked: !!lock,
       energy: slot.energy,
       phase: slot.role,
       mood: slot.mood,
@@ -198,6 +223,7 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
     captions: opts.captions ?? [],
     seed: opts.seed,
     story,
+    line: line && { ...line, at: lineStart(line, slots) },
   }
 }
 

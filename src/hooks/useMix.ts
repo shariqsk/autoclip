@@ -7,6 +7,7 @@ import { DEFAULT_MIX, renderMix } from '../lib/audio/mix'
 import { decodeAudioFile } from '../lib/audio/decode'
 import type { EditPlan } from '../lib/types'
 import { voiceoverAt } from '../state/derive'
+import { lineSound } from '../state/lines'
 import { voiceKey } from '../state/actions'
 import { useApp } from '../state/store'
 import { useFootage } from './useFootage'
@@ -23,12 +24,13 @@ function clipAudio(id: string, file: File): Promise<AudioBuffer | null> {
 }
 
 /** Everything about an edit that can be heard. */
-const soundOf = ({ songStart, songEnd, hits, shots }: EditPlan) =>
+const soundOf = ({ songStart, songEnd, hits, shots, line }: EditPlan) =>
   JSON.stringify([
     songStart,
     songEnd,
     hits.filter((h) => h.kind === 'drop').map((h) => h.time),
     shots.map((s) => [s.clipId, s.start, s.end, s.srcStart, s.speed, s.transition.type, s.fx.flash > 0]),
+    line && [line.clipId, line.start, line.end, line.at],
   ])
 
 export function useMix(plan: EditPlan | null): AudioBuffer | null {
@@ -70,6 +72,7 @@ export function useMix(plan: EditPlan | null): AudioBuffer | null {
         clipAudio: settings.clipAudio,
         clipBuffers,
         voiceovers,
+        line: await lineSound(plan),
       })
       if (!cancelled) setMix(out)
     }, 120)

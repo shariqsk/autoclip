@@ -1,6 +1,6 @@
 // Slots: the empty shots of the edit, before any footage is chosen.
 //
-// An edit is planned as an arc, the way people cut fight and sports edits by hand:
+// An edit is planned as an arc, the way people cut these edits by hand:
 //
 //   tease   a split-second flash of the action to stop the scroll (some styles)
 //   intro   long holds, often slowed and in black and white, to meet the subject
@@ -15,6 +15,7 @@
 
 import type { Hit, Mood, ShotPhase, SongAnalysis } from '../types'
 import type { StylePreset } from './presets'
+import type { Grid } from './repeat'
 import type { Rng } from './rng'
 import type { SongWindow } from './window'
 
@@ -43,6 +44,12 @@ export interface Slot {
   take?: boolean
   /** Shows the take's moment again, from another angle if there is one. */
   replay?: boolean
+  /** A pass of a loop: the first picks the footage, the rest play it again from the top. */
+  loop?: 'first' | 'again'
+  /** Wants a still (a photo, or a frame held like one), or something that moves. */
+  show?: 'still' | 'moving'
+  /** Plays under somebody's line, so it shouldn't show anyone else's mouth moving. */
+  cutaway?: boolean
   /** Human-readable "why this cut is here". */
   reason: string
 }
@@ -352,6 +359,18 @@ function addHitCuts(
     if (!h || h.t <= slots[i - 1].start + 0.1 || h.t >= slots[i].end - 0.1) continue
     slots[i].start = h.t
     slots[i - 1].end = h.t
+  }
+}
+
+/** The song's beats and bar lines under the edit. */
+export function buildGrid(song: SongAnalysis, { start, end }: SongWindow): Grid {
+  const inside = song.beats.filter((b) => b.time >= start - 0.02 && b.time < end - 0.05)
+  const at = (b: { time: number }) => Math.max(0, b.time - start)
+  return {
+    beats: inside.map(at),
+    bars: inside.filter((b) => b.kind === 'downbeat').map(at),
+    beat: 60 / Math.max(40, song.bpm),
+    meter: song.meter ?? 4,
   }
 }
 

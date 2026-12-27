@@ -11,7 +11,8 @@ export interface SongWindow {
   end: number
 }
 
-export function chooseWindow(song: SongAnalysis, length: LengthChoice): SongWindow {
+/** `lead`: how many seconds in the drop should land, for an edit whose opening only lasts so long. */
+export function chooseWindow(song: SongAnalysis, length: LengthChoice, lead?: number): SongWindow {
   if (length === 'full' || song.duration <= (length as number) + 1) return { start: 0, end: song.duration }
   const target = length
   const downbeats = song.beats.filter((b) => b.kind === 'downbeat').map((b) => b.time)
@@ -28,7 +29,8 @@ export function chooseWindow(song: SongAnalysis, length: LengthChoice): SongWind
     const end = endCandidates.length
       ? endCandidates.reduce((a, b) => (Math.abs(b - start - target) < Math.abs(a - start - target) ? b : a))
       : Math.min(song.duration, start + target)
-    if (end > song.duration + 0.01) continue
+    // Too near the end of the song to be the length asked for.
+    if (end > song.duration + 0.01 || end - start < target * 0.8) continue
     const len = end - start
 
     // Average energy, sampled cheaply.
@@ -42,7 +44,13 @@ export function chooseWindow(song: SongAnalysis, length: LengthChoice): SongWind
     for (const d of song.drops) {
       if (d.time <= start || d.time >= end) continue
       const pos = (d.time - start) / len
-      const placement = pos >= 0.2 && pos <= 0.45 ? 1 : pos < 0.2 ? pos / 0.2 : Math.max(0, 1 - (pos - 0.45) / 0.45)
+      const placement = lead
+        ? Math.max(0, 1 - Math.abs(d.time - start - lead) / lead)
+        : pos >= 0.2 && pos <= 0.45
+          ? 1
+          : pos < 0.2
+            ? pos / 0.2
+            : Math.max(0, 1 - (pos - 0.45) / 0.45)
       dropScore = Math.max(dropScore, d.strength * placement)
     }
 

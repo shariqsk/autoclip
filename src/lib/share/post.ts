@@ -81,8 +81,18 @@ const STYLE_TAGS: Record<string, string[]> = {
   spotlight: ['edit', 'cinematic'],
   smooth: ['vlog', 'edit'],
   throwback: ['throwback', 'memories'],
+  matchday: ['highlights', 'edit'],
+  quiet: ['edit', 'scenes'],
+  monologue: ['edit', 'quotes'],
+  repeat: ['photodump', 'edit'],
 }
-const GROUP_TAGS: Record<StyleGroup, string[]> = { hype: ['edit'], cinematic: ['cinematic'], chill: ['vlog'], mine: ['edit'] }
+const GROUP_TAGS: Record<StyleGroup, string[]> = {
+  sport: ['edit'],
+  screen: ['cinematic'],
+  memories: ['vlog'],
+  music: ['edit'],
+  mine: ['edit'],
+}
 
 /** The most useful tags first: the platform's own, who it's about, then the kind of edit and the song. */
 export function hashtagsFor(input: PostInput): string[] {

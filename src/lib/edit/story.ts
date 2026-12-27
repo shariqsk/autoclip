@@ -5,6 +5,8 @@
 import type { Mood, ShotFx, SongAnalysis, SpeedRamp, StoryId } from '../types'
 import type { AssignableClip } from './assign'
 import { dramaOf } from './nature'
+import type { StylePreset } from './presets'
+import { onRepeat, type Grid } from './repeat'
 import type { Slot } from './slots'
 import type { SongWindow } from './window'
 
@@ -61,6 +63,12 @@ export const STORIES: Story[] = [
     note: 'The whole play in one take, then every angle of it',
     beats: ['No cuts', 'The moment', 'The replays'],
   },
+  {
+    id: 'repeat',
+    name: 'On repeat',
+    note: 'One clip going round and round, then the slideshow',
+    beats: ['On a loop', 'First picture', 'Stills, then one that moves'],
+  },
 ]
 
 export const getStory = (id: StoryId) => STORIES.find((s) => s.id === id) ?? STORIES[0]
@@ -100,6 +108,7 @@ function moodOf(story: StoryId, slot: Slot, afterDrop: boolean, nth: number): Mo
       if (!afterDrop) return nth % 2 ? 'low' : 'aura'
       return nth % 3 === 2 ? 'calm' : 'triumph'
     case 'play':
+    case 'repeat':
       return undefined
   }
 }
@@ -132,10 +141,18 @@ function onePlay(slots: Slot[], longestTake: number): Slot[] {
   return [...slots.slice(0, from), take, ...after]
 }
 
+/** What a story needs to know besides the slots: the footage's longest take in seconds (0 when it's all photos), and the song's grid. */
+export interface Telling {
+  longestTake: number
+  grid: Grid
+  pace?: number
+}
+
 /** Give every slot its mood, and hold the ones that need time by running them over the cuts after. */
-export function tellStory(slots: Slot[], story: StoryId, longestTake = Infinity): Slot[] {
+export function tellStory(slots: Slot[], story: StoryId, { longestTake, grid, pace }: Telling): Slot[] {
   if (story === 'classic') return slots
   if (story === 'play') return onePlay(slots, longestTake)
+  if (story === 'repeat') return onRepeat(slots, grid, { pace, moving: longestTake > 0 })
   const out: Slot[] = []
   let afterDrop = false
   let nth = 0
@@ -226,3 +243,7 @@ export function pickStory(song: SongAnalysis, window: SongWindow, clips: Assigna
   if (posed > length * 0.2 && action > length * 0.2) return 'aura'
   return 'classic'
 }
+
+/** What Auto goes with: the story the style is made for, or the one the footage tells best. */
+export const autoStory = (style: StylePreset, song: SongAnalysis, window: SongWindow, clips: AssignableClip[]): StoryId =>
+  style.story ?? pickStory(song, window, clips)

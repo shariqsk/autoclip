@@ -50,7 +50,7 @@ function clip(id: string, duration: number, at: (t: number) => Moment, cuts: num
     kind: 'video',
     analysis,
     content,
-    faces: { size: read('size'), sad: read('sad'), happy: read('happy'), steely: read('steely') },
+    faces: { anyone: read('size'), size: read('size'), sad: read('sad'), happy: read('happy'), steely: read('steely') },
   }
 }
 
@@ -69,6 +69,19 @@ const MATCH = clip('match', 120, (t) => ({
   interest: t >= 80 && t < 83 ? 1 : 0.5,
   size: t % 10 < 2 ? 0.5 : 0,
 }))
+
+/** Eight half-minute scenes. Each opens on a lead, then someone who's only in that scene has more to feel about it. */
+const EPISODE = ((): AssignableClip => {
+  const lead = (t: number) => t % 30 < 16
+  const it = clip(
+    'episode',
+    240,
+    (t) => (lead(t) ? { size: 0.6, steely: 0.5 } : { size: 1, sad: 0.9, interest: 0.5 }),
+    [...Array.from({ length: 80 }, (_, i) => i * 3 + 1), ...Array.from({ length: 8 }, (_, i) => i * 30 + 16)].sort((a, b) => a - b),
+  )
+  const { times } = it.analysis
+  return { ...it, star: times.map((t) => (lead(t) ? 0.9 : 0)), others: times.map((t) => (lead(t) ? 0 : 1)), guessed: true }
+})()
 
 describe('telling footage about people from footage about action', () => {
   it('knows a scene from a match', () => {
@@ -152,5 +165,15 @@ describe('one play', () => {
     )
     const shots = cut([chopped], { story: 'play' }).shots.filter((s) => s.start < drop)
     expect(shots.length).toBeGreaterThan(2)
+  })
+})
+
+describe('footage about somebody', () => {
+  it('leaves out the people who are only passing through, however strong their moments', () => {
+    for (const flow of ['story', 'peaks'] as const) {
+      const p = cut([EPISODE], { flow })
+      expect(p.shots.length).toBeGreaterThan(5)
+      expect(p.shots.filter((s) => EPISODE.others![Math.round((s.srcStart + 0.2) / STEP)] > 0)).toEqual([])
+    }
   })
 })

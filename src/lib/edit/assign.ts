@@ -30,12 +30,14 @@ export interface AssignableClip {
   offset?: number
   /** The share of the edit you gave this clip, 0–100. Unset: split by how much footage there is. */
   share?: number
-  /** 0–1 per analysis sample: one of your stars on screen (see lib/people). */
+  /** 0–1 per analysis sample: one of the main people on screen (see lib/people). */
   star?: number[]
   /** 0–1 per analysis sample: someone you cut on screen. */
   avoid?: number[]
-  /** 0–1 per analysis sample: someone else on screen with none of your stars. */
+  /** 0–1 per analysis sample: someone else on screen with none of the main people. */
   others?: number[]
+  /** Whether the main people were worked out from the footage. Unset: they were chosen by hand. */
+  guessed?: boolean
   /** Odds of each shot type per analysis sample (see lib/content). */
   content?: Record<ContentKind, number[]>
   /** The faces along the clip and what they show (see lib/people/expression). */
@@ -63,7 +65,7 @@ export interface AssignOptions {
   mix?: ContentMix
 }
 
-// How much each part of the arc wants your stars on screen: the drop is theirs, and the intro is
+// How much each part of the arc wants the main people on screen: the drop is theirs, and the intro is
 // where the viewer meets them.
 const STAR_WEIGHT: Record<SlotRole, number> = { hero: 2.6, tease: 1.4, intro: 1.8, build: 1.1, flurry: 1.1, ride: 1, outro: 1.4 }
 
@@ -92,6 +94,15 @@ const TARGET_MOTION: Record<SlotRole, number> = { tease: 0.95, intro: 0.22, buil
 /** In footage about people nothing needs to move that much: even the drop is somebody's face. */
 const DRAMA_MOTION = 0.3
 const PRIORITY: Record<SlotRole, number> = { hero: 6, tease: 4, flurry: 3, build: 2, intro: 1.6, outro: 1.5, ride: 1 }
+
+/**
+ * How far main people nobody chose by hand are followed in footage about action. A knockout or a goal is
+ * worth showing with nobody's face in it; in footage about people, who's on screen is the point.
+ */
+const GUESS = 0.4
+
+/** What a shot of someone else costs: a little more than going back in the story, a little less than showing a moment again. */
+const STRANGER = 4.5
 
 /** How still or busy each mood wants the picture, and how much a moment that has the mood is worth. */
 const MOOD_MOTION: Record<Mood, number> = { low: 0.15, calm: 0.25, aura: 0.12, fight: 0.9, triumph: 0.5 }
@@ -159,7 +170,7 @@ function prefixSum(xs: number[]): Float64Array {
   return p
 }
 
-function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefined, moods: boolean, drama: number): Indexed[] {
+function index(clips: AssignableClip[], cast: number, mix: ContentMix | undefined, moods: boolean, drama: number): Indexed[] {
   const out = CONTENT_KINDS.filter((k) => mix?.[k] === 'none')
   return clips.map((clip, order) => {
     const a = clip.analysis
@@ -168,7 +179,7 @@ function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefin
     const seen = a.watched && withinRanges(a.times, a.watched)
     const usable = a.times.map((_, i) => {
       if (seen && !seen[i]) return 0
-      const people = (1 - (clip.avoid?.[i] ?? 0)) * (cast ? 1 - (clip.others?.[i] ?? 0) : 1)
+      const people = (1 - (clip.avoid?.[i] ?? 0)) * (1 - cast * (clip.others?.[i] ?? 0))
       const ruledOut = clip.content ? out.reduce((s, k) => s + clip.content![k][i], 0) : 0
       return Math.max(0.02, people * (1 - Math.min(1, ruledOut)))
     })
@@ -265,11 +276,12 @@ export function assignFootage(
 ): (Assignment | null)[] {
   const result: (Assignment | null)[] = slots.map(() => null)
   const wanted = clips.filter((c) => c.pin !== 'skip')
-  // Once there's a star, footage of anyone else is the wrong footage, however good it is.
-  const cast = wanted.some((c) => c.star?.some((v) => v > 0))
   // Once you've ruled shot types out, footage nobody has looked at is a weaker pick.
   const filtering = !!opts.mix && Object.values(opts.mix).includes('none') && wanted.some((c) => c.content)
   const drama = dramaOf(wanted)
+  // Once it's known who it's about, footage of anyone else is the wrong footage, however good it is.
+  const known = wanted.some((c) => c.star?.some((v) => v > 0))
+  const cast = !known ? 0 : wanted.some((c) => c.guessed) ? GUESS + (1 - GUESS) * drama : 1
   const all = index(
     wanted,
     cast,
@@ -460,9 +472,9 @@ export function assignFootage(
             if (!held) score -= 3 * Math.max(0, peakIn(c, e, Math.min(e + PAYOFF, sceneEnd)) - peakIn(c, s, e))
           }
 
-          // Your cast: stars pull the shot their way (hardest on the drop), people you cut push it away.
-          if (c.prefix.star) score += STAR_WEIGHT[part] * meanOver(c.prefix.star, c.dt, s, e)
-          else if (cast) score -= 0.25 * STAR_WEIGHT[part]
+          // The cast: main people pull the shot their way (hardest on the drop), people you cut push it away.
+          if (c.prefix.star) score += cast * STAR_WEIGHT[part] * meanOver(c.prefix.star, c.dt, s, e)
+          else if (cast) score -= 0.25 * cast * STAR_WEIGHT[part]
           if (c.prefix.avoid) score -= 1.4 * meanOver(c.prefix.avoid, c.dt, s, e)
           // What kind of shot it is: what this part of the arc wants, and how much of it you asked for.
           if (c.prefix.content) {
@@ -471,7 +483,7 @@ export function assignFootage(
           } else if (filtering) score -= 0.25
           // The story: a moment that feels the way this shot should.
           if (slot.mood && c.prefix.mood) score += MOOD_WORTH * meanOver(c.prefix.mood[slot.mood], c.dt, s, e)
-          if (cast && c.prefix.others) score -= 1.3 * meanOver(c.prefix.others, c.dt, s, e)
+          if (cast && c.prefix.others) score -= STRANGER * cast * meanOver(c.prefix.others, c.dt, s, e)
 
           if (walk) {
             // Carrying straight on from the last shot is fine; hopping a moment ahead in it is a glitch.

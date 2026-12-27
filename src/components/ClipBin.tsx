@@ -12,6 +12,7 @@ import { desktop } from '../lib/desktop'
 import { addClips, moveClip, openFinder, openLinkDialog, pinClip, removeClip, setShare } from '../state/actions'
 import { activeDraft, setState, useApp } from '../state/store'
 import { cx, fmtLength, outline } from './format'
+import { MainPeople } from './MainPeople'
 import { Progress } from './ui'
 
 /** The row is a couple of hundred pixels wide: more detail than this only slows it down. */
@@ -236,6 +237,7 @@ export function ClipBin() {
           <Progress value={demo} />
         </div>
       )}
+      <MainPeople />
       <ul className="clip-list min-h-0 overflow-y-auto border-t border-line">
         {clips.map((c, i) => (
           <Row key={c.id} clip={c} index={i} count={clips.length} used={usedBy(c.id)} share={shareOf(c)} />

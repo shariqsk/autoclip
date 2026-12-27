@@ -9,7 +9,9 @@ export const MOODS: Mood[] = ['low', 'calm', 'aura', 'fight', 'triumph']
 
 /** Faces along a clip, one value per analysis sample (see lib/people/expression). */
 export interface FaceMoods {
-  /** 0–1: how much of the frame the biggest face fills. */
+  /** 0–1: how much of the frame the biggest face fills, whoever's it is. */
+  anyone: number[]
+  /** The same for the main people's faces, when it's known who they are. What follows is about those too. */
   size: number[]
   sad: number[]
   happy: number[]

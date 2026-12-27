@@ -1,7 +1,8 @@
-// The cast: find the people in the footage, pick who the edit is about (one star or several) and
-// who to keep out. Stars pull footage choice and framing their way; people you cut are avoided.
+// The cast: find the people in the footage and work out who it's about, unless that's been picked by
+// hand. The main people pull footage choice and framing their way; people you cut are avoided.
 
-import { faceFocus, framedOnStars, presence, type Presence } from '../lib/people/presence'
+import { castFrom, worthOf, type Cast } from '../lib/people/leads'
+import { faceFocus, framedOn, presence, type Presence } from '../lib/people/presence'
 import { faceMoods } from '../lib/people/expression'
 import { markFaces, recount } from '../lib/people/cluster'
 import { groupFaces, scanClipFaces } from '../lib/people/client'
@@ -9,9 +10,8 @@ import type { CastRole, Clip, ClipAnalysis, ClipFaces, Person } from '../lib/typ
 import { grabFaces } from '../lib/video/posters'
 import { watchedRanges } from '../lib/video/watched'
 import { facesFound, recut } from './actions'
-import { ASPECTS } from './settings'
 import { playhead } from './playhead'
-import { getState, setState, toast } from './store'
+import { getState, setState, toast, type AppState } from './store'
 
 /** Whether a clip's faces were found, with the expressions stories need (older projects have none). */
 const hasMoods = (faces: ClipFaces | undefined) => !!faces && (!faces.sightings.length || faces.sightings.some((f) => f.expression))
@@ -23,22 +23,11 @@ export function unscannedClips(s = getState()): Clip[] {
 
 let scanning = false
 
-/**
- * New footage gets its faces found quietly in the background when the story is told with them, when it
- * has to be cropped hard for the output's shape (wide footage in a vertical edit, say), where the faces
- * make the crop, or when you've already looked for people, so the cast keeps up with the bin.
- */
+/** New footage gets its faces found quietly in the background: who it's about decides what the edit shows and how it's framed. */
 export function scanNewClips() {
   const s = getState()
   if (s.clips.some((c) => c.status === 'queued' || c.status === 'analyzing')) return
-  const out = ASPECTS.find((a) => a.id === s.settings.aspect)!
-  const outAspect = out.w / out.h
-  const cropped = unscannedClips(s).some((c) => {
-    const a = c.analysis!.width / Math.max(1, c.analysis!.height)
-    return Math.max(a / outAspect, outAspect / a) > 1.3
-  })
-  const wanted = cropped || s.settings.story !== 'classic' || Object.keys(s.faces).length > 0
-  if (wanted && unscannedClips(s).length) void findPeopleInFootage({ quiet: true })
+  if (unscannedClips(s).length) void findPeopleInFootage({ quiet: true })
 }
 
 /** Look for faces in every clip not searched yet (those added meanwhile too), then group them into people. */
@@ -95,8 +84,7 @@ async function regroup(quiet = false) {
     return { faces: { ...s.faces, ...left }, people: recount(left, kept) }
   })
   if (!people.length && !quiet) toast('No faces big enough to recognize in this footage.', 'info')
-  // New footage of someone you starred or cut changes what the edit should show.
-  playhead.whenStopped(people.some((p) => p.role) ? recut : facesFound)
+  playhead.whenStopped(facesFound)
   await portraits()
 }
 
@@ -118,9 +106,43 @@ export async function portraits() {
   }
 }
 
-export function setRole(id: string, role: CastRole) {
-  setState((s) => ({ people: s.people.map((p) => (p.id === id ? { ...p, role: p.role === role ? null : role } : p)) }))
+let castNow: { faces: AppState['faces']; people: Person[]; cast: Cast; main: Map<string, number>; cut: Set<string> } | null = null
+
+function castIn({ faces, people }: Pick<AppState, 'faces' | 'people'>) {
+  if (castNow?.faces !== faces || castNow.people !== people) {
+    const cast = castFrom(people, faces)
+    castNow = { faces, people, cast, main: worthOf(cast), cut: new Set(people.filter((p) => p.role === 'cut').map((p) => p.id)) }
+  }
+  return castNow
+}
+
+/** Who the edit is about, and the people around them. */
+export const currentCast = (s: Pick<AppState, 'faces' | 'people'> = getState()): Cast => castIn(s).cast
+
+function setRoles(roleOf: (p: Person) => CastRole) {
+  setState((s) => ({ people: s.people.map((p) => ({ ...p, role: roleOf(p) })) }))
   recut()
+}
+
+/** Make someone a lead, next to the ones there are. */
+export function addLead(id: string) {
+  const { leads } = currentCast()
+  setRoles((p) => (p.id === id || leads.includes(p.id) ? 'star' : p.role))
+}
+
+/** The edit isn't about them. They may still turn up next to someone it is about. */
+export function dropMain(id: string) {
+  setRoles((p) => (p.id === id ? 'side' : p.role))
+}
+
+/** Keep someone out altogether, or let them back in. */
+export function toggleCut(id: string) {
+  setRoles((p) => (p.id !== id ? p.role : p.role === 'cut' ? null : 'cut'))
+}
+
+/** Go back to working out who it's about from the footage. */
+export function pickMainPeople() {
+  setRoles((p) => (p.role === 'cut' ? 'cut' : null))
 }
 
 /** Tell AutoClip several people are really one (the same face side-on, or behind a glove). */
@@ -153,43 +175,36 @@ export function mergePeople(ids: string[]) {
       .map((p) => (p.id === keep.id ? merged : p))
       .sort((a, b) => b.seconds - a.seconds),
   })
-  if (group.some((p) => p.role)) recut()
+  // Seen as one person, they may matter more or less than either did.
+  recut()
 }
 
 export function renamePerson(id: string, name: string) {
   setState((s) => ({ people: s.people.map((p) => (p.id === id ? { ...p, name: name.slice(0, 32) } : p)) }))
 }
 
-// Presence is worked out per clip and kept until the faces or the roles change.
-let cache: { key: unknown; roles: string; map: Map<string, Presence | null> } = { key: null, roles: '', map: new Map() }
+// Presence is worked out per clip and kept until the faces or the cast change.
+let cache: { cast: ReturnType<typeof castIn> | null; map: Map<string, Presence | null> } = { cast: null, map: new Map() }
 
 export function castPresence(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }): Presence | null {
   const s = getState()
-  const roles = s.people.map((p) => `${p.id}:${p.role}`).join(',')
-  if (cache.key !== s.faces || cache.roles !== roles) cache = { key: s.faces, roles, map: new Map() }
+  const cast = castIn(s)
+  if (cache.cast !== cast) cache = { cast, map: new Map() }
   const k = `${clip.id}@${clip.analysis.duration}`
-  if (!cache.map.has(k)) {
-    const stars = new Set(s.people.filter((p) => p.role === 'star').map((p) => p.id))
-    const cuts = new Set(s.people.filter((p) => p.role === 'cut').map((p) => p.id))
-    cache.map.set(k, presence(clip.analysis, s.faces[clip.id], stars, cuts))
-  }
+  if (!cache.map.has(k)) cache.map.set(k, presence(clip.analysis, s.faces[clip.id], cast.main, cast.cut))
   return cache.map.get(k)!
 }
 
-/** What the faces along a clip show (your stars' faces, when there are any), for telling stories. */
-export function clipFaceMoods(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }) {
-  const s = getState()
-  const stars = new Set(s.people.filter((p) => p.role === 'star').map((p) => p.id))
-  return faceMoods(clip.analysis, s.faces[clip.id], stars) ?? undefined
+/** What the faces along a clip show (the main people's, once it's known who they are), for telling stories. */
+export function clipFaceMoods(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }, s: Pick<AppState, 'faces' | 'people'> = getState()) {
+  return faceMoods(clip.analysis, s.faces[clip.id], castIn(s).main) ?? undefined
 }
 
 /**
- * A clip's analysis with framing pulled onto faces (your stars first) wherever any were found, for
+ * A clip's analysis with framing pulled onto faces (the main people's first) wherever any were found, for
  * the preview and the export. Without faces, framing follows the action as before.
  */
 export function castFramed(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }): ClipAnalysis {
   const s = getState()
-  const stars = new Set(s.people.filter((p) => p.role === 'star').map((p) => p.id))
-  const focus = faceFocus(clip.analysis, s.faces[clip.id], stars)
-  return framedOnStars(clip.analysis, focus ? { focus } : castPresence(clip))
+  return framedOn(clip.analysis, faceFocus(clip.analysis, s.faces[clip.id], castIn(s).main))
 }

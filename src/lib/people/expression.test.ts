@@ -13,8 +13,8 @@ const face = (t: number, height: number, expression?: Expression, personId?: str
 const analysis = { times: [0, 0.5, 1, 1.5, 2, 2.5, 3] } as ClipAnalysis
 const SAD: Expression = { sad: 1, happy: 0, steely: 0 }
 const HAPPY: Expression = { sad: 0, happy: 1, steely: 0 }
-const moods = (sightings: FaceSighting[], stars: string[] = []) =>
-  faceMoods(analysis, { step: 0.75, sightings } as ClipFaces, new Set(stars))
+const moods = (sightings: FaceSighting[], main: string[] = []) =>
+  faceMoods(analysis, { step: 0.75, sightings } as ClipFaces, new Map(main.map((id) => [id, 1])))
 
 describe('reading faces', () => {
   it('folds seven expressions into three', () => {
@@ -32,13 +32,18 @@ describe('reading faces', () => {
     expect(m.size[3]).toBe(0)
   })
 
-  it('only reads your stars once there are any', () => {
+  it('only reads the main people once there are any', () => {
     const m = moods([face(0.4, 0.4, SAD, 'rival'), face(0.4, 0.2, HAPPY, 'star')], ['star'])!
     expect([m.sad[1], m.happy[1]]).toEqual([0, 1])
   })
 
+  it('feels nothing from strangers, but still says somebody is there', () => {
+    const m = moods([face(0.4, 0.4, SAD, 'stranger')], ['star'])!
+    expect([m.sad[1], m.size[1], m.anyone[1]]).toEqual([0, 0, 1])
+  })
+
   it('has nothing to say without expressions', () => {
     expect(moods([face(0.4, 0.4)])).toBeNull()
-    expect(faceMoods(analysis, undefined, new Set())).toBeNull()
+    expect(faceMoods(analysis, undefined, new Map())).toBeNull()
   })
 })

@@ -14,19 +14,27 @@ export function foldExpression(
   return { sad: round(e.sad + 0.7 * e.fearful + 0.4 * e.disgusted), happy: round(e.happy), steely: round(e.neutral + 0.9 * e.angry) }
 }
 
-/** `starIds`: when anyone is starred, only their faces count. Null without any expressions to go on. */
-export function faceMoods(a: ClipAnalysis, faces: ClipFaces | undefined, starIds: Set<string>): FaceMoods | null {
+/**
+ * `main`: the people the edit is about. When there are any, only their faces say what a moment feels like:
+ * a stranger's tears aren't the story. Null without any expressions to go on.
+ */
+export function faceMoods(a: ClipAnalysis, faces: ClipFaces | undefined, main: ReadonlyMap<string, number>): FaceMoods | null {
   const known = faces?.sightings.filter((f) => f.expression)
   if (!faces || !known?.length) return null
-  const starred = known.filter((f) => f.personId && starIds.has(f.personId))
-  const list = (starred.length ? starred : known).sort((x, y) => x.t - y.t)
+  const list = known.sort((x, y) => x.t - y.t)
+  const counts = (f: (typeof list)[number]) => !main.size || (!!f.personId && main.has(f.personId))
   const reach = faces.step * 0.75 + 0.05
-  const out: FaceMoods = { size: [], sad: [], happy: [], steely: [] }
+  const out: FaceMoods = { anyone: [], size: [], sad: [], happy: [], steely: [] }
   let k = 0
   for (const t of a.times) {
     while (k < list.length && list[k].t < t - reach) k++
     let best: (typeof list)[number] | null = null
-    for (let j = k; j < list.length && list[j].t <= t + reach; j++) if (!best || list[j].box[3] > best.box[3]) best = list[j]
+    let anyone = 0
+    for (let j = k; j < list.length && list[j].t <= t + reach; j++) {
+      anyone = Math.max(anyone, list[j].box[3])
+      if (counts(list[j]) && (!best || list[j].box[3] > best.box[3])) best = list[j]
+    }
+    out.anyone.push(Math.min(1, anyone / CLOSE_UP))
     out.size.push(best ? Math.min(1, best.box[3] / CLOSE_UP) : 0)
     out.sad.push(best?.expression!.sad ?? 0)
     out.happy.push(best?.expression!.happy ?? 0)

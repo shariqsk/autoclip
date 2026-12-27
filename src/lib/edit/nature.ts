@@ -20,7 +20,7 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-/** A face at least this big (see FaceMoods.size) is who the shot is about, not someone in the crowd. */
+/** A face at least this big (see FaceMoods.anyone) is who the shot is about, not someone in the crowd. */
 const SUBJECT = 0.3
 /** This much movement is something happening. */
 const BUSY = 0.6
@@ -44,7 +44,7 @@ export function dramaOf(clips: NatureClip[]): number {
       if (!here) return
       total += each
       if (a.motion[i] > BUSY) moving += each
-      if (faces && faces.size[i] >= SUBJECT) onFaces += each
+      if (faces && faces.anyone[i] >= SUBJECT) onFaces += each
       if (content) playing += each * (content.action[i] + content.finish[i])
     })
   }

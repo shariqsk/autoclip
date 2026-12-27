@@ -35,7 +35,12 @@ function scene(id: string, { motion, interest, sad = 0, happy = 0, steely = 0 }:
     interest: flat(interest),
     cuts: [],
   }
-  return { id, kind: 'video', analysis, faces: { size: flat(0.8), sad: flat(sad), happy: flat(happy), steely: flat(steely) } }
+  return {
+    id,
+    kind: 'video',
+    analysis,
+    faces: { anyone: flat(0.8), size: flat(0.8), sad: flat(sad), happy: flat(happy), steely: flat(steely) },
+  }
 }
 
 const BEATEN = scene('beaten', { motion: 0.05, interest: 0.2, sad: 0.9 })

@@ -910,6 +910,45 @@
     border-color: var(--signal);
     box-shadow: 0 0 0 1px var(--signal);
   }
+  .cast-card-crew {
+    border-color: color-mix(in srgb, var(--signal) 55%, var(--line));
+  }
+  .main-people {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-top: 1px solid var(--line);
+  }
+  .main-people:hover {
+    background: var(--bg-2);
+  }
+  .main-people-faces {
+    display: flex;
+    align-items: center;
+  }
+  .main-people-face {
+    width: 1.5rem;
+    height: 1.5rem;
+    overflow: hidden;
+    border-radius: 999px;
+    border: 1.5px solid var(--bg);
+    background: var(--bg-3);
+  }
+  .main-people-face + .main-people-face {
+    margin-left: -0.4rem;
+  }
+  .main-people-lead {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-color: var(--signal);
+  }
+  .main-people-face img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
   .cast-card-cut .cast-portrait img {
     filter: grayscale(1);
     opacity: 0.35;

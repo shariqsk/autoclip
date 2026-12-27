@@ -23,7 +23,7 @@ function clip(kind: 'video' | 'image', duration: number, motion: number, face = 
       interest: flat(0.5),
       cuts,
     },
-    faces: { size: flat(face), sad: flat(0.3), happy: flat(0), steely: flat(0) },
+    faces: { anyone: flat(face), size: flat(face), sad: flat(0.3), happy: flat(0), steely: flat(0) },
   }
 }
 

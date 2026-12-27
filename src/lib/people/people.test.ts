@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipAnalysis, ClipFaces, FaceSighting } from '../types'
 import { distance, findPeople, markFaces, recount } from './cluster'
-import { faceFocus, framedOnStars, presence } from './presence'
+import { faceFocus, framedOn, presence } from './presence'
 
 // Deterministic pseudo-random numbers.
 function rng(seed: number) {
@@ -181,23 +181,42 @@ describe('where the cast is on screen', () => {
     faces.b.sightings.forEach((s, i) => (s.personId = personOf.get(`b#${i}`)))
     const starId = faces.b.sightings[0].personId!
     const a = analysis(80)
-    const p = presence(a, faces.b, new Set([starId]), new Set())!
-    // The star is in the first six seconds of clip b, not after.
+    const p = presence(a, faces.b, new Map([[starId, 1]]), new Set())!
+    // The star is in the first six seconds of clip b, and someone else after that.
     expect(p.star[5]).toBeGreaterThan(0.9)
     expect(p.star[60]).toBe(0)
-    const framed = framedOnStars(a, p)
+    const framed = framedOn(a, faceFocus(a, faces.b, new Map([[starId, 1]])))
     expect(framed.focusX[10]).toBeGreaterThan(0.5)
     expect(framed.focusX[70]).toBeCloseTo(0.5)
   })
 
-  it('does nothing until someone is starred or cut', () => {
-    expect(presence(analysis(10), footage().a, new Set(), new Set())).toBeNull()
+  it('keeps a shot with whoever is in it while they face away, up to the cut', () => {
+    const a = { ...analysis(50), cuts: [6] }
+    const [who] = footage().a.sightings
+    const faces: ClipFaces = {
+      step: 0.5,
+      sightings: [
+        { ...who, t: 1, personId: 'lead' },
+        { ...who, t: 5, personId: 'stranger' },
+      ],
+    }
+    const p = presence(a, faces, new Map([['lead', 1]]), new Set())!
+    const at = (xs: number[], t: number) => xs[Math.round(t / 0.2)]
+    expect(at(p.star, 1)).toBeGreaterThan(at(p.star, 2.4))
+    expect(at(p.star, 2.4)).toBeGreaterThan(0)
+    expect(at(p.others, 5.8)).toBeGreaterThan(0)
+    // A new shot, with nobody known in it.
+    expect([at(p.star, 6.4), at(p.others, 6.4)]).toEqual([0, 0])
+  })
+
+  it('has nothing to go on without main people, or anyone cut', () => {
+    expect(presence(analysis(10), footage().a, new Map(), new Set())).toBeNull()
   })
 })
 
 describe('framing on faces', () => {
   const times = Array.from({ length: 10 }, (_, i) => i * 0.5)
-  const a = { times, duration: 5 } as ClipAnalysis
+  const a = { times, duration: 5, cuts: [2.8] } as ClipAnalysis
   const face = (t: number, x: number, h: number, personId?: string): FaceSighting => ({
     t,
     box: [x - h * 0.4, 0.3, h * 0.8, h],
@@ -208,7 +227,7 @@ describe('framing on faces', () => {
 
   it('frames on the biggest face, or between two of about the same size', () => {
     const faces: ClipFaces = { step: 0.5, sightings: [face(0, 0.2, 0.3), face(0, 0.8, 0.1), face(2, 0.3, 0.2), face(2, 0.7, 0.19)] }
-    const f = faceFocus(a, faces, new Set())!
+    const f = faceFocus(a, faces, new Map())!
     expect(f[0]!.x).toBeCloseTo(0.2, 2)
     // Two faces of a size, facing off: frame between them.
     expect(f[4]!.x).toBeCloseTo(0.5, 2)
@@ -219,13 +238,32 @@ describe('framing on faces', () => {
   it('ignores small faces in the background, so the action stays in frame', () => {
     // A wide shot: the crowd behind the cage, nobody close to camera.
     const faces: ClipFaces = { step: 0.5, sightings: [face(0, 0.2, 0.08), face(0, 0.3, 0.07), face(1, 0.8, 0.25)] }
-    const f = faceFocus(a, faces, new Set())!
+    const f = faceFocus(a, faces, new Map())!
     expect(f[0]).toBeNull()
     expect(f[2]!.x).toBeCloseTo(0.8, 2)
   })
 
   it('frames on your star even when someone else is bigger', () => {
     const faces: ClipFaces = { step: 0.5, sightings: [face(0, 0.2, 0.4), face(0, 0.85, 0.15, 'star')] }
-    expect(faceFocus(a, faces, new Set(['star']))![0]!.x).toBeCloseTo(0.85, 2)
+    expect(faceFocus(a, faces, new Map([['star', 1]]))![0]!.x).toBeCloseTo(0.85, 2)
+  })
+
+  it('stays with one of two leads through a scene, and may change at the cut', () => {
+    const main = new Map([
+      ['one', 1],
+      ['two', 0.95],
+    ])
+    // The second leans in for a moment, and has the next scene to themselves.
+    const sizes = [
+      [0.3, 0.2],
+      [0.3, 0.35],
+      [0.3, 0.2],
+      [0, 0.3],
+      [0, 0.3],
+    ]
+    const sightings = sizes.flatMap(([one, two], t) => [...(one ? [face(t, 0.25, one, 'one')] : []), face(t, 0.75, two, 'two')])
+    const xs = faceFocus(a, { step: 1, sightings }, main)!.map((f) => Math.round(f!.x * 100) / 100)
+    expect(xs.slice(0, 6)).toEqual(Array(6).fill(0.25))
+    expect(xs.slice(8)).toEqual([0.75, 0.75])
   })
 })

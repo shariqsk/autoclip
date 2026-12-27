@@ -1,5 +1,4 @@
 import { recut } from '../../state/actions'
-import { scanNewClips } from '../../state/people'
 import { ASPECTS, LENGTHS } from '../../state/settings'
 import { getStyle } from '../../lib/edit/presets'
 import { activeDraft, setState, updateSettings, useApp } from '../../state/store'
@@ -22,7 +21,6 @@ export function FormatPanel() {
               data-on={s.aspect === a.id}
               onClick={() => {
                 updateSettings({ aspect: a.id })
-                scanNewClips()
               }}
               title={`${a.label}: ${a.note}`}
             >

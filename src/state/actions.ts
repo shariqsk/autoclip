@@ -20,7 +20,7 @@ import { desktop, type SearchResult } from '../lib/desktop'
 import { createSlots, desktopError, linkProblem, parseLink, toFile } from '../lib/links'
 import { sliceAnalysis } from '../lib/video/moments'
 import { clipContent, readNewClips } from './content'
-import { castPresence, clipFaceMoods, portraits, scanNewClips } from './people'
+import { castPresence, clipFaceMoods, currentCast, portraits, scanNewClips } from './people'
 import { playhead } from './playhead'
 import { activeDraft, getState, setState, toast, updateClip, updateDraft, type AppState, type Download, type Draft } from './store'
 
@@ -179,6 +179,7 @@ function footageWatched() {
 }
 
 export function removeClip(id: string) {
+  const before = currentCast()
   const clip = getState().clips.find((c) => c.id === id)
   if (clip) {
     URL.revokeObjectURL(clip.url)
@@ -192,7 +193,9 @@ export function removeClip(id: string) {
     return { clips: s.clips.filter((c) => c.id !== id), faces, people: recount(faces, s.people), content, heard, line }
   })
   void portraits()
-  if (activeDraft()?.plan.shots.some((shot) => shot.clipId === id)) footageChanged()
+  const after = currentCast()
+  const sameCast = [...after.leads, ...after.crew].join() === [...before.leads, ...before.crew].join()
+  if (!sameCast || activeDraft()?.plan.shots.some((shot) => shot.clipId === id)) footageChanged()
 }
 
 /**
@@ -348,17 +351,20 @@ export function footageOf(c: Clip): AssignableClip {
     star: cast?.star,
     avoid: cast?.avoid,
     others: cast?.others,
+    guessed: !currentCast().chosen,
     content: clipContent(clip),
     faces: clipFaceMoods(clip),
   }
 }
 
-/** Faces were found after the cut: if the story is told with them, tell it again. */
+/** Faces were found after the cut: if it's known who the footage is about now, or the story is told with them, cut it again. */
 export function facesFound() {
   const s = getState()
   const d = activeDraft(s)
   const analysis = s.song?.analysis
-  if (!d || !analysis || s.settings.story === 'classic') return
+  if (!d || !analysis) return
+  if (currentCast().leads.length) return footageChanged()
+  if (s.settings.story === 'classic') return
   const better =
     s.settings.story !== 'auto' ||
     autoStory(

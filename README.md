@@ -161,7 +161,7 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 
 **Mix.** AutoClip reads every shot in your footage (on your device) as a big moment, action, b-roll, a celebration, talking or text, and you pick how much of each goes in: none, some or more, or a preset like **Highlights + B-roll** for footage that mixes the good stuff with interviews and filler. The arc uses the types too: b-roll opens the edit, a big moment lands on the drop and a celebration closes it.
 
-**Cast.** Find everyone in your footage (faces are found and recognized on your device), then star who the edit is about: one person, or several for a duo, a crew or a team. Stars get the drop, open the edit and pull the framing onto their face; anyone you cut is kept out. When one person shows up as two (side-on, or half hidden), merge them and AutoClip remembers. Framing follows faces even without a star: when wide footage goes into a vertical edit, the faces are found for you.
+**Cast.** AutoClip recognizes the people in your footage (on your device) and works out who it's about: the leads it keeps coming back to, and the people around them. They get the drop, open the edit and the framing, and someone who's only in one scene doesn't take over however good that scene is. Who it went with is shown above your clips. Tap it to put anyone in or take them out: one person, or several for a duo, a crew or a team. You can also keep someone out altogether, and when one person shows up as two, merge them and AutoClip remembers.
 
 **Moments.** Long clips (a full round, a whole game) get a **Moments** button: AutoClip suggests their best few seconds, previews each on a loop, lets you trim them or drag out your own on the clip's action line, and adds the ones you pick as clips of their own. Nothing is re-encoded.
 
@@ -289,7 +289,7 @@ src/
     ├── audio/              FFT, features, tempo and beats, structure and drops, mix, WAV
     ├── video/              frame metrics, cut detection, clip analysis, moments
     ├── learn/              reading reference edits and learning a style from them
-    ├── people/             finding faces and reading their expressions, grouping them into people, where the cast is on screen, cutting out and following whoever an effect is on
+    ├── people/             finding faces and reading their expressions, grouping them into people, working out who it's about, where they're on screen, cutting out and following whoever an effect is on
     ├── content/            reading shot types (big moments, action, b-roll…) with CLIP
     ├── edit/               styles, window, arc planner (slots), stories and moods, footage matching, transitions, plan, speed ramps, timeline, hand edits
     ├── fx/                 the effect catalogue, packs, how strong each one is at any instant, and the things that fly (objects)

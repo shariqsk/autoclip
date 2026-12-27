@@ -165,6 +165,15 @@ describe('the cast', () => {
     const share = p.shots.filter((s) => s.clipId === 'fighter').length / p.shots.length
     expect(share).toBeGreaterThan(0.75)
   })
+
+  it('still puts the action first when who it is about was only worked out', () => {
+    const flat = (c: AssignableClip, v: number) => c.analysis.times.map(() => v)
+    const action = clip('action', 60, [10, 30, 50])
+    const faces = clip('faces', 60, [], [], 0.2)
+    const guess = (c: AssignableClip, star: number): AssignableClip => ({ ...c, star: flat(c, star), others: flat(c, 0), guessed: true })
+    const p = plan([guess(action, 0), guess(faces, 0.8)])
+    expect(p.shots.find((s) => s.phase === 'hero')!.clipId).toBe('action')
+  })
 })
 
 /** Every sample of a clip read as one shot type. */

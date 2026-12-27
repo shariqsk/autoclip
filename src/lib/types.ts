@@ -332,13 +332,13 @@ export interface ClipFaces {
   sightings: FaceSighting[]
 }
 
-export type CastRole = 'star' | 'cut' | null
+/** Star: the edit is about them. Side: it isn't, though they may be in it. Cut: keep them out. Null: worked out from the footage. */
+export type CastRole = 'star' | 'side' | 'cut' | null
 
 /** Someone who keeps showing up across the footage. */
 export interface Person {
   id: string
   name: string
-  /** Star: build the edit around them. Cut: keep them out. */
   role: CastRole
   /**
    * Their fingerprints (one per look: a person merged by hand, or seen front-on and side-on, has

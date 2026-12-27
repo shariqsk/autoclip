@@ -154,9 +154,9 @@ export function toggleCut(id: string) {
   setRoles((p) => (p.id !== id ? p.role : p.role === 'cut' ? null : 'cut'))
 }
 
-/** Go back to working out who it's about from the footage. */
+/** Go back to working out who it's about from the footage, with everyone in it. */
 export function pickMainPeople() {
-  setRoles((p) => (p.role === 'cut' ? 'cut' : null))
+  setRoles(() => null)
 }
 
 /** Tell AutoClip several people are really one (the same face side-on, or behind a glove). */

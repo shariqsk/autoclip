@@ -130,6 +130,8 @@ export function ExportDialog() {
   const aspect = useApp((s) => s.settings.aspect)
   const songName = useApp((s) => s.song?.name ?? 'edit')
   const takeNo = useApp((s) => s.drafts.findIndex((d) => d.id === s.activeDraftId) + 1)
+  // An edit cut from a first glance at the footage can still have shots that run over a cut in it.
+  const reading = useApp((s) => s.clips.some((c) => c.status === 'queued' || c.status === 'analyzing'))
   const { draft, plan, look, captions } = useRenderProject()
   const [progress, setProgress] = useState<{ fraction: number; stage: string } | null>(null)
   const [result, setResult] = useState<{ url: string; blob: Blob; seconds: number } | null>(null)
@@ -147,7 +149,9 @@ export function ExportDialog() {
   const name = `${slug(songName)}-take-${String(takeNo).padStart(2, '0')}`
 
   useEffect(() => {
-    if (!open) abortRef.current?.abort()
+    // The better cut that comes of watching the footage waits for the edit to stop.
+    if (open) playhead.pause()
+    else abortRef.current?.abort()
   }, [open])
   useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result])
 
@@ -363,8 +367,8 @@ export function ExportDialog() {
               </button>
             </div>
           ) : (
-            <button className="slab w-full" onClick={() => void start()} disabled={!plan}>
-              Render <Film className="size-6" />
+            <button className="slab w-full" onClick={() => void start()} disabled={!plan || reading}>
+              {reading ? 'Watching your footage' : 'Render'} <Film className="size-6" />
             </button>
           )}
         </div>

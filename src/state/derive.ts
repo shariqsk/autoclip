@@ -3,6 +3,7 @@
 
 import type { CaptionOptions } from '../lib/captions/render'
 import { getStyle, type StylePreset } from '../lib/edit/presets'
+import { insideScene } from '../lib/edit/scenes'
 import { chooseTransitions, styleTransitions } from '../lib/edit/transitions'
 import { applyStack, effectLevel, packFor, type Dress } from '../lib/fx/stack'
 import { readShot, UNREAD, type ShotRead } from '../lib/fx/moments'
@@ -76,6 +77,15 @@ function readShots(shots: Shot[], { clips, ...known }: FootageInputs): ShotRead[
   })
 }
 
+/** The shots, each kept inside one scene of its clip. */
+function inScenes(shots: Shot[], clips: FootageInputs['clips']): Shot[] {
+  const byId = new Map(clips.map((c) => [c.id, c]))
+  return shots.map((shot) => {
+    const clip = byId.get(shot.clipId)
+    return clip?.kind === 'video' && clip.analysis?.cuts.length ? insideScene(shot, clip.analysis) : shot
+  })
+}
+
 export function renderPlan(d: Draft, state: CaptionInputs & FootageInputs): EditPlan {
   const { intensity, transitions, pack } = state.settings
   const dress = dressOf(d.style, state.settings)
@@ -85,7 +95,7 @@ export function renderPlan(d: Draft, state: CaptionInputs & FootageInputs): Edit
   return {
     ...d.plan,
     captions: captionsFor(d, state),
-    shots: applyStack(shots, { ...dress, intensity, hits: d.plan.hits, reads }),
+    shots: inScenes(applyStack(shots, { ...dress, intensity, hits: d.plan.hits, reads }), state.clips),
   }
 }
 

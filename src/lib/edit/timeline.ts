@@ -62,7 +62,9 @@ export function shotIndexAt(shots: Shot[], t: number): number {
 export function layerAt(shot: Shot, t: number, clipDuration = Infinity): Layer {
   const dur = shot.end - shot.start
   const u = t - shot.start
-  const src = shot.srcStart + sourceOffset(shot.speed, u, dur)
+  let src = shot.srcStart + sourceOffset(shot.speed, u, dur)
+  if (shot.scene && u < 0) src = Math.max(src, Math.min(shot.srcStart, shot.scene[0]))
+  if (shot.scene && u > dur) src = Math.min(src, Math.max(shot.srcStart + sourceOffset(shot.speed, dur, dur), shot.scene[1]))
   return {
     shot,
     srcTime: Math.max(0, Math.min(src, clipDuration - 0.04)),

@@ -71,6 +71,7 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 **Watching the footage**
 
 - Every clip is decoded a few frames a second with WebCodecs and scored for motion, sudden impact, sharpness, brightness and the loudness of its own soundtrack (crowd roars and commentators count).
+- **Footage that's already edited:** cuts, dissolves and whips inside your clips are found to the frame, and every shot and transition stays inside one scene.
 - **No waiting around:** a first cut appears after a quick glance at your footage, and gets better once everything has been watched. Reading clips and finding faces step aside while you play the edit, so playback stays smooth.
 - **Long videos:** an hour of fights or a whole game works like any other clip. AutoClip skims all of it first (how much the picture changes, read from the file without decoding it, and where the crowd gets loud), then watches only the best five minutes or so closely. Every pick, face and shot type comes from those parts, with a few quiet stretches kept for the intro.
 - Clips that are already edits are split into scenes; flashes on a punch aren't mistaken for cuts.

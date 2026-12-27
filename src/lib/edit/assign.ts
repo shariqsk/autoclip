@@ -16,6 +16,7 @@ import { dramaOf, momentStrength } from './nature'
 import { fitWatched, watchedRanges, watchedSeconds, withinRanges } from '../video/watched'
 import type { Rng } from './rng'
 import { footageShares, STILL } from './shares'
+import { AFTER_CUT, BEFORE_CUT, cutWithin, scenesOf, STRETCH } from './scenes'
 import type { Slot, SlotRole } from './slots'
 import { isHeld, slows, sourceDuration, sourceOffset, watchable } from './speed'
 
@@ -117,6 +118,8 @@ const SAME_ANGLE = 0.6
 
 /** What a still is worth to a slot that wants one, and what it costs one that wants movement. */
 const PHOTO_WORTH = { still: 1.6, moving: -3 }
+/** What slowing a shot down to fit its scene costs: only worth it when the alternative is a repeat. */
+const STRETCHED = 1
 /** What showing a photo again costs, each time, while there may be others. */
 const PHOTO_AGAIN = 2.5
 /** How much footage a held frame is judged on, and how far from another it has to be to look like a new picture. */
@@ -260,7 +263,7 @@ function dull(c: Indexed, from: number, length: number): boolean {
   const { times, motion, cuts, duration } = c.clip.analysis
   const to = from + length
   const fits = to <= duration - 0.05 && fitWatched(watchedRanges(c.clip.analysis), from, length) === from
-  if (c.clip.kind === 'image' || !fits || cuts.some((cut) => cut > from + 0.02 && cut < to)) return false
+  if (c.clip.kind === 'image' || !fits || cutWithin(cuts, from, to) !== undefined) return false
   const here = motion.filter((_, i) => times[i] >= from && times[i] <= to)
   // Playing more of it mustn't stop just short of the action.
   const teases = peakIn(c, to, Math.min(to + PAYOFF, duration)) > peakIn(c, from, to) + 0.05
@@ -440,12 +443,16 @@ export function assignFootage(
       // The cuts either side of `s`, moved along with it: scanning them all each time adds up.
       let scene = 0
       let next = 0
-      for (const [from, to] of watchedRanges(a)) {
-        for (let s = from; s + srcDur <= to - 0.04; s += step) {
-          const e = s + srcDur
+      for (const [from, to] of scenesOf(a)) {
+        // A scene that's nearly long enough can be slowed a touch to last, rather than show another one again.
+        const stretched = srcDur > to - from
+        if (stretched && (held || srcDur > (to - from) * STRETCH)) continue
+        const plays = stretched ? to - from : srcDur
+        const ramp: SpeedRamp = stretched ? { kind: 'constant', speed: plays / dur } : speed
+        for (let s = from; s + plays <= to; s += step) {
+          const e = s + plays
           while (scene < a.cuts.length && a.cuts[scene] <= s + 0.02) scene++
-          while (next < a.cuts.length && a.cuts[next] <= s + 0.04) next++
-          if (next < a.cuts.length && a.cuts[next] < e - 0.04) continue
+          while (next < a.cuts.length && a.cuts[next] <= s + 0.02) next++
           const interest = meanOver(c.prefix.interest, c.dt, s, e)
           const motion = meanOver(c.prefix.motion, c.dt, s, e)
           const sharp = meanOver(c.prefix.sharp, c.dt, s, e)
@@ -500,7 +507,7 @@ export function assignFootage(
               if (Math.min(e, u1 - offset) > Math.max(s, u0 - offset)) score -= SAME_ANGLE
               continue
             }
-            const o = Math.max(0, Math.min(e, u1 - offset + apart) - Math.max(s, u0 - offset - apart)) / srcDur
+            const o = Math.max(0, Math.min(e, u1 - offset + apart) - Math.max(s, u0 - offset - apart)) / plays
             overlap = Math.max(overlap, o)
             if ((o > 0 || Math.abs(s + offset - u0) < 0.8) && Math.abs(si - j) <= REPLAY_GAP) soon = true
           }
@@ -508,18 +515,23 @@ export function assignFootage(
             const later = s + offset - play.end
             if (later >= 0) score += REPLAY_WORTH * Math.exp(-later / REPLAYS_WITHIN)
           }
-          score -= (overlap > 0 ? 4 + overlap : 0) + (soon ? 4 : 0) + misplaced(c, s, srcDur)
+          score -= (overlap > 0 ? 4 + overlap : 0) + (soon ? 4 : 0) + misplaced(c, s, plays) + (stretched ? STRETCHED : 0)
           score += rng() * 0.12 * opts.variety
-          if (!best || score > best.score) best = { clip: c, score, srcStart: s, speed }
+          if (!best || score > best.score) best = { clip: c, score, srcStart: s, speed: ramp }
         }
       }
     }
 
     if (!best) {
-      // Nothing fits (every clip is far too short): play the longest one from the top, slowed down.
-      const longest = pool.reduce((a, b) => (b.clip.analysis.duration > a.clip.analysis.duration ? b : a))
-      const sp = Math.max(0.25, Math.min(1, (longest.clip.analysis.duration - 0.05) / dur))
-      best = { clip: longest, score: 0, srcStart: watchedRanges(longest.clip.analysis)[0][0], speed: { kind: 'constant', speed: sp } }
+      // Nothing fits (every scene is too short): play one of the longest, slowed down to last.
+      const scenes = pool.flatMap((c) => scenesOf(c.clip.analysis).map(([from, to]) => ({ c, from, length: to - from })))
+      const freshness = ({ c, from, length }: (typeof scenes)[number]) => {
+        const at = from + (c.clip.offset ?? 0)
+        return usedOf(c).some(([u0, u1]) => u0 < at + length && u1 > at) ? 0.5 : 1
+      }
+      const worth = (x: (typeof scenes)[number]) => Math.min(dur, x.length) * freshness(x)
+      const { c, from, length } = scenes.reduce((a, b) => (worth(b) > worth(a) ? b : a), scenes[0] ?? { c: pool[0], from: 0, length: 0 })
+      best = { clip: c, score: 0, srcStart: from, speed: { kind: 'constant', speed: Math.max(0.25, Math.min(1, length / dur)) } }
     }
     // Nothing much moving: slowing it down would only make it drag.
     if (!fixed.has(si) && slows(best.speed) && dull(best.clip, best.srcStart, dur)) best.speed = { kind: 'constant', speed: 1 }
@@ -564,7 +576,7 @@ export function inStoryOrder(
     if (idx.length < 2) continue
     const starts = idx.map((i) => out[i]!.srcStart).sort((x, y) => x - y)
     const ranges = watchedRanges(a)
-    const crosses = (s: number, len: number) => fitWatched(ranges, s, len) !== s || a.cuts.some((x) => x > s + 0.04 && x < s + len - 0.04)
+    const crosses = (s: number, len: number) => fitWatched(ranges, s, len) !== s || cutWithin(a.cuts, s, s + len) !== undefined
     const moved: [number, Assignment][] = []
     let ok = true
     let prevEnd = 0
@@ -579,8 +591,9 @@ export function inStoryOrder(
       }
       let s = fit
       // Stay inside one scene: if a cut falls inside, slide to whichever side of it fits.
-      const cut = a.cuts.find((x) => x > s + 0.04 && x < s + need - 0.04)
-      if (cut !== undefined) s = cut - s < need / 2 && cut + 0.02 + need <= a.duration - 0.04 ? cut + 0.02 : cut - 0.02 - need
+      const cut = cutWithin(a.cuts, s, s + need)
+      if (cut !== undefined)
+        s = cut - s < need / 2 && cut + AFTER_CUT + need <= a.duration - 0.04 ? cut + AFTER_CUT : cut - BEFORE_CUT - need
       // A moment picked for a longer shot can end up cut off just before the action: slide on to it.
       const landing = s + slideToPayoff(a.times, strength, s, need)
       if (landing + need <= a.duration - 0.04 && !crosses(landing, need)) s = landing

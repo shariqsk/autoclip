@@ -18,6 +18,7 @@ import { cutToLine, leadFor, lineStart } from './line'
 import { longestTake } from './nature'
 import { getStyle, type StyleId, type StylePreset } from './presets'
 import { createRng, weightedPick, type Rng } from './rng'
+import { splitToFit } from './scenes'
 import { buildGrid, buildHits, buildSlots, type Slot } from './slots'
 import { HELD } from './speed'
 import { moodFx, autoStory, moodSpeed, tellStory, type StoryChoice } from './story'
@@ -141,9 +142,17 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
     grid: buildGrid(song, window),
     pace: opts.pace,
   })
-  const { slots, speaking } = line ? cutToLine(told, line, clips) : { slots: told, speaking: new Map<number, Assignment>() }
+  const speedOf = (s: Slot) => speedFor(s, style, beatPeriod, opts.slowMotion ?? 'drop')
+  const hits = buildHits(song, window)
+  const fitted = splitToFit(
+    told,
+    clips,
+    speedOf,
+    hits.map((h) => h.time),
+  )
+  const { slots, speaking } = line ? cutToLine(fitted, line, clips) : { slots: fitted, speaking: new Map<number, Assignment>() }
   const dropAt = slots.find((s) => s.role === 'hero')?.start ?? 0
-  const speeds = slots.map((s) => speedFor(s, style, beatPeriod, opts.slowMotion ?? 'drop'))
+  const speeds = slots.map(speedOf)
 
   const fixed = new Map(speaking)
   for (const [i, a] of speaking) speeds[i] = a.speed
@@ -217,7 +226,7 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
     songStart: window.start,
     songEnd: window.end,
     shots,
-    hits: markHeroHits(addHitPunches(buildHits(song, window), slots), slots),
+    hits: markHeroHits(addHitPunches(hits, slots), slots),
     bpm: song.bpm,
     fadeOut: style.outro.fade,
     captions: opts.captions ?? [],

@@ -2,7 +2,7 @@
 // is what makes undo trivial).
 
 import type { ClipAnalysis, EditPlan, Shot, SpeedRamp } from '../types'
-import { watchedRanges } from '../video/watched'
+import { scenesOf } from './scenes'
 import { sourceDuration, sourceOffset } from './speed'
 
 const MIN_SHOT = 0.12
@@ -87,13 +87,12 @@ export function bestMoment(clip: MomentClip, srcDur: number, used: [number, numb
   const a = clip.analysis
   if (clip.kind === 'image' || a.times.length < 2) return 0
   const dt = a.times[1] - a.times[0]
-  const ranges = watchedRanges(a)
+  const scenes = scenesOf(a)
   // A held frame uses no footage, but its moment still has to be looked at.
   const length = Math.max(FRAME, srcDur)
-  let best = { score: -Infinity, s: ranges[0][0] }
-  for (const [from, to] of ranges) {
-    for (let s = from; s + srcDur <= to - 0.04; s += Math.max(0.1, dt / 2)) {
-      if (a.cuts.some((c) => c > s + 0.04 && c < s + srcDur - 0.04)) continue
+  let best = { score: -Infinity, s: scenes[0]?.[0] ?? 0 }
+  for (const [from, to] of scenes) {
+    for (let s = from; s + srcDur <= to; s += Math.max(0.1, dt / 2)) {
       const i0 = Math.floor(s / dt)
       const i1 = Math.max(i0 + 1, Math.ceil((s + srcDur) / dt))
       let sum = 0

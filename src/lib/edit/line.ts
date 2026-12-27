@@ -4,6 +4,7 @@
 
 import type { CaptionWord, SceneLine } from '../types'
 import type { AssignableClip, Assignment } from './assign'
+import { cutWithin } from './scenes'
 import type { Slot } from './slots'
 
 /** A sentence heard in a clip, in the clip's own time. */
@@ -77,10 +78,7 @@ export function cutToLine(slots: Slot[], line: SceneLine, clips: AssignableClip[
     const srcStart = line.start + slot.start - at
     const srcEnd = srcStart + slot.end - slot.start
     const shows =
-      !!clip &&
-      srcStart >= 0 &&
-      srcEnd <= clip.analysis.duration - 0.04 &&
-      !clip.analysis.cuts.some((c) => c > srcStart + 0.05 && c < srcEnd - 0.05)
+      !!clip && srcStart >= 0 && srcEnd <= clip.analysis.duration - 0.04 && cutWithin(clip.analysis.cuts, srcStart, srcEnd) === undefined
     // The drop is the edit's own moment, whoever is still talking.
     if (slot.role === 'hero') return { ...slot, cutaway: true }
     if (speakerNext && shows) {

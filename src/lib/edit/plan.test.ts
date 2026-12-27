@@ -134,8 +134,10 @@ describe('makePlan', () => {
 
   it('slows down only where you want it to', () => {
     const slow = (slowMotion?: 'off' | 'drop' | 'style') =>
-      makePlan(song, clips, { style: 'cinematic', length: 30, flow: 'peaks', variety: 1, seed: 1, slowMotion }).shots.filter((s) =>
-        slows(s.speed),
+      [1, 2, 3, 4].flatMap((seed) =>
+        makePlan(song, clips, { style: 'cinematic', length: 30, flow: 'peaks', variety: 1, seed, slowMotion }).shots.filter((s) =>
+          slows(s.speed),
+        ),
       )
     expect(slow('off')).toEqual([])
     expect(slow().every((s) => s.phase === 'hero')).toBe(true)

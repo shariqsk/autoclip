@@ -80,6 +80,8 @@ export interface ClipAnalysis {
   interest: number[]
   /** Hard cuts inside the clip (it may already be an edit). A shot never spans one of these. */
   cuts: number[]
+  /** The cuts are the exact times of the first frame of each new scene, not an estimate. */
+  cutsToTheFrame?: true
   /**
    * For a long clip: the stretches that were watched closely, in order. Edits are cut from these; the
    * rest was only skimmed, and its samples are estimates. Absent when all of it was watched.

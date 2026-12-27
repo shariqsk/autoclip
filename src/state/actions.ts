@@ -108,6 +108,12 @@ export function addClips(files: File[], link?: string) {
   pump()
 }
 
+/** Watch clips again, quietly: ones watched by an older version, which placed their cuts less exactly. */
+export function watchAgain(ids: string[]) {
+  toWatch.push(...ids)
+  pump()
+}
+
 const clipById = (id: string) => getState().clips.find((c) => c.id === id)
 
 function pump() {

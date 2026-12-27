@@ -12,22 +12,13 @@ import {
   Input,
   VideoSampleSink,
   type InputVideoTrack,
+  type VideoSample,
 } from 'mediabunny'
 import { pacer } from '../../workers/turns'
 import type { ClipAnalysis } from '../types'
+import { change, comesBack, cutsAmong, dissolves, mini, WORTH_A_LOOK } from './cuts'
 import { LumaReader } from './luma'
-import {
-  brightness,
-  detectCuts,
-  interestScore,
-  motion,
-  sharpness,
-  signature,
-  signatureDistance,
-  smoothSeries,
-  toGray,
-  type Gray,
-} from './metrics'
+import { brightness, interestScore, motion, sharpness, smoothSeries, toGray, type Gray } from './metrics'
 import { bytesPerSecond, chooseRanges, likelyCuts, scout, SCOUT_FROM, type FrameSize, type Scouted } from './scout'
 import { rangeSeconds, type Range } from './watched'
 
@@ -40,6 +31,10 @@ export interface ClipResult {
 const SAMPLE_WIDTH = 96
 /** Seconds between looks. Motion is measured from one to the next, so it has to stay this short. */
 const STEP = 0.2
+/** Frames held between two looks, in case there's a cut to find among them: every one, up to 30 a second. */
+const BETWEEN = 5
+/** Asked for a little late, so rounding never gets the frame before. */
+const LATE = 0.01
 /** Parts of one clip decoded side by side, and the least footage worth splitting. */
 const LANES = 3
 const LANE_MIN = 20
@@ -177,7 +172,10 @@ class Measurements {
   brightness: number[]
   focusX: number[]
   focusY: number[]
-  signatures: Float32Array[] = []
+  /** A small copy of every look. */
+  minis: Gray[] = []
+  /** Jumps between a look and the one before it: the time of each first frame after one, by look. */
+  jumps = new Map<number, number[]>()
 
   constructor(length: number) {
     const zeros = () => new Array<number>(length).fill(0)
@@ -195,14 +193,14 @@ class Measurements {
     this.focusY[i] = m.y
     this.sharpness[i] = sharpness(g)
     this.brightness[i] = brightness(g)
-    this.signatures[i] = signature(g)
+    this.minis[i] = mini(g)
   }
 
   /** No frame here (past the last decodable one): carry on with the one before. */
   repeat(i: number, first: boolean) {
     for (const xs of [this.motion, this.sharpness, this.brightness]) xs[i] = first ? 0 : xs[i - 1]
     for (const xs of [this.focusX, this.focusY]) xs[i] = first ? 0.5 : xs[i - 1]
-    this.signatures[i] = (!first && this.signatures[i - 1]) || new Float32Array(25)
+    if (!first && this.minis[i - 1]) this.minis[i] = this.minis[i - 1]
   }
 }
 
@@ -222,12 +220,40 @@ async function watch(track: InputVideoTrack, height: number, times: number[], sp
     const reader = new LumaReader(SAMPLE_WIDTH, height)
     const rest = pacer()
     let prev: Gray | null = null
-    let k = 0
-    for await (const sample of sink.samplesAtTimestamps(looks.map((l) => times[l.i]))) {
-      const { i, warmUp } = looks[k++]
+    // The frames on the way to each look come by anyway; they're only read when there's a cut among them.
+    const stops = looks.flatMap(({ i }, k) => {
+      const from = k && looks[k - 1].i === i - 1 ? times[i - 1] : times[i]
+      const between =
+        from < times[i] ? Array.from({ length: BETWEEN }, (_, n) => from + ((n + 1) * (times[i] - from)) / (BETWEEN + 1) + LATE) : []
+      return [...between.map((time) => ({ time, look: null })), { time: times[i], look: k }]
+    })
+    let held: VideoSample[] = []
+    let n = 0
+    for await (const sample of sink.samplesAtTimestamps(stops.map((s) => s.time))) {
+      const { look } = stops[n++]
+      if (look === null) {
+        // Asking more often than there are frames gets the same one again.
+        if (sample && sample.timestamp !== held.at(-1)?.timestamp) held.push(sample)
+        else sample?.close()
+        continue
+      }
+      const { i, warmUp } = looks[look]
       const first = starts.has(i)
       if (first) prev = null
       const gray = sample && (await reader.read(sample))
+      if (prev && gray && !warmUp && change(mini(prev), mini(gray)) > WORTH_A_LOOK) {
+        const frames = [mini(prev)]
+        for (const h of held) frames.push(mini(await reader.read(h)))
+        frames.push(mini(gray))
+        const found = cutsAmong(frames)
+        if (found.length)
+          out.jumps.set(
+            i,
+            found.map((at) => (held[at - 1] ?? sample).timestamp),
+          )
+      }
+      for (const h of held) h.close()
+      held = []
       sample?.close()
       if (!warmUp) {
         if (gray) out.set(i, gray, prev)
@@ -243,13 +269,15 @@ async function watch(track: InputVideoTrack, height: number, times: number[], sp
   return out
 }
 
-/** The first sample after each hard cut, looking inside each span on its own. */
-function cutsIn(signatures: Float32Array[], spans: Span[]): number[] {
-  return spans.flatMap(({ from, to }) => {
-    const sigs = signatures.slice(from, to)
-    const distances = sigs.map((sig, i) => (i ? signatureDistance(sigs[i - 1], sig) : 0))
-    return detectCuts(distances, 0.45, sigs).map((i) => from + i)
-  })
+/** Every cut in what was watched: the first look after it, and the exact times of the cuts just before that look. */
+function cutsIn({ minis, jumps }: Measurements, spans: Span[]): { look: number; at: number[] }[] {
+  return [...jumps]
+    .map(([look, at]) => ({ look, at }))
+    .filter(({ look }) => {
+      const span = spans.find((s) => look > s.from && look < s.to)
+      return span && !comesBack(minis.slice(span.from, span.to), look - span.from)
+    })
+    .sort((a, b) => a.look - b.look)
 }
 
 /** Poster times: evenly spread through a short clip, the best moment of each quarter of a long one. */
@@ -369,8 +397,13 @@ export async function analyzeVideo(file: Blob, wantPosters: boolean, onProgress:
 
     const raw = await watch(track, sampleH, times, spans, (f) => onProgress(scouting + (0.8 - scouting) * f))
 
-    const cutIdx = cutsIn(raw.signatures, spans)
-    const cuts = cutIdx.map((k) => Math.round(((times[k - 1] + times[k]) / 2) * 1000) / 1000)
+    const hard = cutsIn(raw, spans)
+    const cutIdx = hard.map((c) => c.look)
+    // Nothing in a dissolve is clean, so it's fenced off from the scenes on both sides.
+    const soft = spans.flatMap((s) => dissolves(raw.minis, s.from, s.to, (look) => cutIdx.includes(look)))
+    const cuts = [...hard.flatMap((c) => c.at), ...soft.flat().map((look) => times[look])]
+      .sort((a, b) => a - b)
+      .map((t) => Math.round(t * 1000) / 1000)
     // The frame right after a cut always "moves" a lot; that's the cut, not action.
     for (const k of cutIdx) raw.motion[k] = raw.motion[k - 1] ?? 0
 
@@ -436,6 +469,7 @@ export async function analyzeVideo(file: Blob, wantPosters: boolean, onProgress:
         focusY: round(spread(focus(raw.focusY), () => 0.5)),
         interest: round(interest),
         cuts,
+        cutsToTheFrame: true,
         ...(survey && rangeSeconds(ranges) < duration
           ? { watched: spans.map((s): Range => [times[s.from], Math.min(duration, s.to * STEP)]) }
           : {}),

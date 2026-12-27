@@ -8,7 +8,7 @@
 import { decodeAudioFile } from '../lib/audio/decode'
 import { currentTransition } from '../lib/edit/transitions'
 import { recount } from '../lib/people/cluster'
-import { setSongFile } from './actions'
+import { setSongFile, watchAgain } from './actions'
 import { portraits } from './people'
 import type { CaptionLine, CaptionWord, ClipAnalysis, ClipContent, ClipFaces, Person, SceneLine, SongAnalysis } from '../lib/types'
 import { getState, setState, subscribe, type AppState, type Draft } from './store'
@@ -254,7 +254,7 @@ export function startAutosave() {
   })
 }
 
-/** Bring a saved project back, without analyzing anything again. */
+/** Bring a saved project back. Nothing is analyzed again, unless an older version did it less exactly. */
 export async function restore(p: SavedProject) {
   const buffer = await decodeAudioFile(p.song.file)
   // Projects saved before hit detection existed: listen to the song again so cuts can land on hits.
@@ -310,4 +310,6 @@ export async function restore(p: SavedProject) {
     fileCaptionsName: p.fileCaptionsName,
   })
   void portraits()
+  const stale = p.clips.filter((c) => c.kind === 'video' && !c.momentOf && c.analysis.cuts.length > 0 && !c.analysis.cutsToTheFrame)
+  watchAgain(stale.map((c) => c.id))
 }

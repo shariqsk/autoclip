@@ -32,6 +32,13 @@ describe('choosing transitions', () => {
     seq.slice(1).forEach((t, i) => expect(t).not.toBe(seq[i]))
   })
 
+  it('leaves a hard cut between two of them', () => {
+    const shots = chooseTransitions(many, { pool: ['burn', 'luma', 'whip', 'zoom'] })
+    const dressed = shots.flatMap((s, i) => (s.transition.type === 'cut' ? [] : [i]))
+    expect(dressed.length).toBeGreaterThan(3)
+    dressed.slice(1).forEach((i, k) => expect(i - dressed[k]).toBeGreaterThan(1))
+  })
+
   it('needs a reason in the footage', () => {
     const pool = ['whip', 'fade', 'stepout'] as const
     const given = (patch: Partial<ShotRead>) => used(chooseTransitions(many, { pool: [...pool], reads: all(patch) }))

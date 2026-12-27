@@ -135,6 +135,8 @@ export function chooseTransitions(plan: EditPlan, { pool, picked, planned, reads
   const cut: Transition = { type: 'cut', duration: 0 }
   const at = (s: Shot) => ({ source: s.clipId, at: s.srcStart })
   const lately: TransitionType[] = []
+  /** The last shot that came in on a transition. */
+  let dressed = -1
   let runnerUp: { i: number; type: TransitionType; score: number } | null = null
 
   const shots = plan.shots.map((shot, i) => {
@@ -162,8 +164,11 @@ export function chooseTransitions(plan: EditPlan, { pool, picked, planned, reads
     const [top] = ranked
     if (top && top.score > (runnerUp?.score ?? 0)) runnerUp = { i, type: top.type, score: top.score }
     const due = planned ? own.type !== 'cut' : roll <= (RATE[phase] ?? 0)
-    if (!due || !top || top.reason < ENOUGH) return { ...shot, transition: cut }
+    // One right after another is a blur of effects. A hard cut in between lets the shot be seen; the drop doesn't wait.
+    const crowded = dressed === i - 1 && phase !== 'hero'
+    if (!due || crowded || !top || top.reason < ENOUGH) return { ...shot, transition: cut }
     lately.push(top.type)
+    dressed = i
     return { ...shot, transition: { type: top.type, duration: transitionLength(top.type, base, before, shot) } }
   })
   const best = runnerUp as { i: number; type: TransitionType } | null

@@ -246,8 +246,8 @@ vec3 glow(vec2 p) {
   return s / 12.0 * 2.2;
 }
 
-// Light leaks: warm and cool washes drifting in from the edges, a few soft bokeh orbs, and a band of
-// light that sweeps across on each new shot.
+// Light leaks: warm and cool washes drifting in from the edges, and a band of light that
+// sweeps across as a new part of the edit starts.
 vec3 leaks(vec2 p, float t) {
   float aspect = uOut.x / uOut.y;
   vec3 acc = vec3(0.0);
@@ -261,16 +261,6 @@ vec3 leaks(vec2 p, float t) {
     float r = 0.32 + 0.1 * sin(t * 0.3 + fi);
     vec3 col = i == 0 ? vec3(1.0, 0.45, 0.15) : i == 1 ? vec3(1.0, 0.22, 0.45) : vec3(0.15, 0.6, 1.0);
     acc += col * exp(-dot(d, d) / (r * r)) * 0.5;
-  }
-  for (int i = 0; i < 7; i++) {
-    float fi = float(i);
-    vec2 c = vec2(fract(0.17 + fi * 0.37 + t * 0.012 * (1.0 + fi * 0.3)), fract(0.61 + fi * 0.23 + sin(t * 0.2 + fi) * 0.04));
-    vec2 d = p - c;
-    d.x *= aspect;
-    float rad = 0.025 + 0.035 * hash(vec2(fi, 3.1));
-    float dist = length(d);
-    float orb = smoothstep(rad, rad * 0.8, dist) * (0.55 + 0.45 * smoothstep(rad * 0.3, rad * 0.95, dist));
-    acc += vec3(1.0, 0.9, 0.85) * orb * 0.22;
   }
   float x = p.x + (p.y - 0.5) * 0.35;
   float band = exp(-pow((x - (1.4 - 1.9 * (1.0 - uLeakBurst))) / 0.28, 2.0)) * uLeakBurst;

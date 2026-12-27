@@ -88,7 +88,7 @@ export interface StylePreset {
     letterbox: boolean
     /** 0–1 bloom on the bright parts. */
     glow?: number
-    /** 0–1 light leaks and bokeh. */
+    /** 0–1 light leaks. */
     leaks?: number
     /** 0–1 motion blur on fast movement. */
     blur?: number

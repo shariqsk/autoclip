@@ -144,6 +144,15 @@ describe('makePlan', () => {
     expect(slow('style').length).toBeGreaterThan(slow().length)
   })
 
+  it('lets light in as a part starts, not on every cut', () => {
+    const { shots, ...plan } = makePlan(song, clips, { style: 'lyric', length: 30, flow: 'peaks', variety: 0, seed: 1 })
+    const leakAt = (t: number) => frameAt({ shots, ...plan }, t, {}).fx.leak
+    for (const [i, s] of shots.entries()) {
+      const starts = i > 0 && s.phase !== shots[i - 1].phase
+      expect(leakAt(s.start + 0.01) > 0).toBe(starts)
+    }
+  })
+
   it('keeps locked shots through a remix', () => {
     const opts = { style: 'hype', length: 30, flow: 'peaks', variety: 1 } as const
     const a = makePlan(song, clips, { ...opts, seed: 1 })

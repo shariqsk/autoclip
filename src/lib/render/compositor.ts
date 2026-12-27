@@ -48,7 +48,7 @@ export interface Look {
   fit: FitMode
   /** 0–1 bloom on the bright parts. */
   glow: number
-  /** 0–1 light leaks and bokeh drifting over the picture. */
+  /** 0–1 light leaks drifting over the picture. */
   leaks: number
   /** 0–1 motion blur on fast movement. */
   blur: number

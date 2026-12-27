@@ -277,7 +277,7 @@ export const CORE_FX: Record<CoreFxId, CoreFx> = {
 
 export const LOOK_FX: Record<LookFxId, EffectBase> = {
   glow: { name: 'Glow', note: 'Bright parts bloom softly', group: 'light' },
-  leaks: { name: 'Light leaks', note: 'Warm light and soft bokeh drift over the picture', group: 'light' },
+  leaks: { name: 'Light leaks', note: 'Warm light drifts in from the edges of the picture', group: 'light' },
   blur: { name: 'Motion blur', note: 'Fast movement, punches and whips smear', group: 'light' },
 }
 

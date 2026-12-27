@@ -28,7 +28,7 @@ export interface FrameFx {
   mono: number
   /** 0–1 darkening: strobes and the final fade. */
   dim: number
-  /** 0–1: a light leak sweeping across on a new shot (drawn only when the look has leaks). */
+  /** 0–1: a light leak sweeping across as a new part starts (drawn only when the look has leaks). */
   leak: number
   /** The effects from the catalog, at this instant. */
   vfx: VfxFrame
@@ -185,8 +185,8 @@ export function frameAt(plan: EditPlan, t: number, clipDurations: Record<string,
       rgb: Math.min(1, rgb),
       mono: Math.min(1, Math.max(0, mono)),
       dim: Math.min(1, dim),
-      // Light washes over each new shot, a little before the cut lands.
-      leak: i === 0 && !transition ? 0 : Math.max(decay(t - cur.start + 0.08, 0.45), next ? decay(next.start - t - 0.08, 0.12) * 0.5 : 0),
+      // Light washes in from off screen as a new part of the edit starts.
+      leak: i > 0 && cur.phase !== shots[i - 1].phase ? decay(t - cur.start, 0.45) : 0,
       vfx: vfxAt(active, hits, t, clearOf(shots, active)),
     },
   }

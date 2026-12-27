@@ -4,7 +4,7 @@
 // Preview and export both play this one buffer.
 
 import type { EditPlan, TransitionType } from '../types'
-import { sourceDuration, speedAt } from '../edit/speed'
+import { isHeld, sourceDuration, speedAt } from '../edit/speed'
 
 export interface VoiceoverClip {
   buffer: AudioBuffer
@@ -23,9 +23,27 @@ export interface MixOptions {
   clipVolume: number
   clipBuffers: Map<string, AudioBuffer>
   voiceovers: VoiceoverClip[]
+  /** Something said in a scene, played as it was. */
+  line?: VoiceoverClip
   voiceVolume: number
   /** How far the music dips under the voice, 0–1. */
   duck: number
+}
+
+/** How loud a line from a scene should sit, and how far it may be turned up to get there. */
+const SPOKEN = { level: 0.13, most: 6 }
+
+/** What to turn a line up or down by: scenes are mixed far quieter than songs. */
+function spokenGain(buffer: AudioBuffer): number {
+  const data = buffer.getChannelData(0)
+  let sum = 0
+  let peak = 0.01
+  for (const v of data) {
+    sum += v * v
+    peak = Math.max(peak, Math.abs(v))
+  }
+  const rms = Math.sqrt(sum / Math.max(1, data.length))
+  return Math.min(SPOKEN.most, SPOKEN.level / Math.max(0.001, rms), 0.95 / peak)
 }
 
 export const DEFAULT_MIX: Omit<MixOptions, 'clipBuffers' | 'voiceovers'> = {
@@ -163,7 +181,7 @@ export async function renderMix(song: AudioBuffer, plan: EditPlan, opts: MixOpti
     bus.connect(master)
     for (const shot of plan.shots) {
       const buf = opts.clipBuffers.get(shot.clipId)
-      if (!buf) continue
+      if (!buf || isHeld(shot.speed)) continue
       const isHero = shot.fx.flash > 0
       if (opts.clipAudio === 'hero' && !isHero) continue
       const dur = shot.end - shot.start
@@ -184,6 +202,22 @@ export async function renderMix(song: AudioBuffer, plan: EditPlan, opts: MixOpti
       if (shot.srcStart < buf.duration) src.start(shot.start, shot.srcStart, Math.min(srcLen + 0.1, buf.duration - shot.srcStart))
       if (isHero) ducks.push([shot.start, shot.end])
     }
+  }
+
+  if (opts.line) {
+    const src = ctx.createBufferSource()
+    src.buffer = opts.line.buffer
+    // As it was in the scene, with the edges softened: it's cut out of the middle of a soundtrack.
+    const g = ctx.createGain()
+    const { at, buffer } = opts.line
+    const level = opts.voiceVolume * spokenGain(buffer)
+    g.gain.setValueAtTime(0, at)
+    g.gain.linearRampToValueAtTime(level, at + 0.06)
+    g.gain.setValueAtTime(level, Math.max(at + 0.06, at + buffer.duration - 0.12))
+    g.gain.linearRampToValueAtTime(0, at + buffer.duration)
+    src.connect(g).connect(master)
+    src.start(at)
+    ducks.push([at, at + buffer.duration])
   }
 
   if (opts.voiceovers.length) {

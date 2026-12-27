@@ -69,6 +69,13 @@ describe('footage with cuts of its own', () => {
     expect(layerAt(shot, 10.5, duration).srcTime).toBeCloseTo(to - 0.5)
   })
 
+  it('leaves out the end of a scene that fades to black', () => {
+    const { times } = clip.analysis
+    const fades = { ...clip, analysis: { ...clip.analysis, cuts: [], brightness: times.map((t) => (t % 20 > 18 ? 0.01 : 0.5)) } }
+    const { shots } = makePlan(song, [fades], { style: 'spotlight', seed: 1, flow: 'peaks', length: 30, variety: 0.5 })
+    for (const s of shots) expect((s.srcStart + sourceDuration(s.speed, s.end - s.start)) % 20).toBeLessThan(18.5)
+  })
+
   it('never chops a shot into flashes to make it fit', () => {
     const lengths = (clips: AssignableClip[]) =>
       makePlan(song, clips, { style: 'cinematic', seed: 1, flow: 'story', length: 30, variety: 0 }).shots.map((s) => s.end - s.start)

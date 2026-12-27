@@ -118,6 +118,8 @@ const SAME_ANGLE = 0.6
 
 /** What a still is worth to a slot that wants one, and what it costs one that wants movement. */
 const PHOTO_WORTH = { still: 1.6, moving: -3 }
+/** Darker than this there's nothing to see. */
+const BLACK = 0.03
 /** What slowing a shot down to fit its scene costs: only worth it when the alternative is a repeat. */
 const STRETCHED = 1
 /** What showing a photo again costs, each time, while there may be others. */
@@ -465,6 +467,9 @@ export function assignFootage(
           const impact = Math.max(0, hitInterest - meanOver(c.prefix.interest, c.dt, hitPoint - 1.4, hitPoint - 0.3))
 
           let score = base - (bright < 0.1 ? 0.35 : bright < 0.18 ? 0.1 : 0)
+          // Fading to black, or up from it: the picture's gone before the cut comes.
+          const darkest = Math.min(meanOver(c.prefix.bright, c.dt, s, s + c.dt), meanOver(c.prefix.bright, c.dt, e - c.dt, e))
+          if (darkest < BLACK && darkest < bright * 0.4) score -= 1
           if (calm) {
             // Intros and outros want steady, crisp shots: faces, walkouts, the crowd, the arena.
             score += 0.32 * (1 - Math.abs(motion - target)) + 0.3 * sharp + 0.12 * interest

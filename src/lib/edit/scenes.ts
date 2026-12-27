@@ -5,7 +5,7 @@ import type { ClipAnalysis, Shot, SpeedRamp } from '../types'
 import { watchedRanges, type Range } from '../video/watched'
 import type { AssignableClip } from './assign'
 import type { Slot } from './slots'
-import { sourceDuration } from './speed'
+import { sourceDuration, speedAt } from './speed'
 
 /** Room to leave after a cut and before the next, in seconds: a player can be a frame off, and so can a frame's time. */
 export const AFTER_CUT = 0.02
@@ -29,7 +29,7 @@ export function scenesOf(a: Pick<ClipAnalysis, 'duration' | 'watched' | 'cuts'>)
 export function sceneAround(cuts: number[], t: number, duration: number): Range {
   const before = cuts.filter((c) => c <= t + AFTER_CUT).at(-1)
   const after = cuts.find((c) => c > t + AFTER_CUT)
-  return [before === undefined ? 0 : before + AFTER_CUT / 2, after === undefined ? duration : after - BEFORE_CUT / 2]
+  return [before === undefined ? 0 : before + AFTER_CUT / 2, after === undefined ? duration - 0.04 : after - BEFORE_CUT / 2]
 }
 
 /**
@@ -49,6 +49,43 @@ export function insideScene(shot: Shot, { cuts, duration }: Pick<ClipAnalysis, '
   const room = scene[1] - scene[0]
   if (plays > room) return { ...shot, scene, srcStart: scene[0], speed: { kind: 'constant', speed: room / length } }
   return { ...shot, scene, srcStart: Math.min(scene[1] - plays, Math.max(scene[0], from)) }
+}
+
+/** A transition cut down to less than this share of its length, or these seconds, is better as a hard cut. */
+const ENOUGH = 0.5
+const SHORTEST = 0.12
+
+/**
+ * Give both sides of every transition footage to play. A shot runs on past its cut while one lasts, and would
+ * stand still where its scene ends: so it slides within the scene to make room, and where there isn't enough the
+ * transition gets shorter, or a hard cut. Shots `stays` holds true for don't slide.
+ */
+export function roomForTransitions(shots: Shot[], stays: (s: Shot) => boolean): Shot[] {
+  const half = (s?: Shot) => (s ? s.transition.duration / 2 : 0)
+  const sides = shots.map((s, i) => ({ lead: i ? half(s) * speedAt(s.speed, 0) : 0, tail: half(shots[i + 1]) * speedAt(s.speed, 1) }))
+  const placed = shots.map((s, i) => {
+    const { lead, tail } = sides[i]
+    if (!s.scene || stays(s) || !(lead + tail)) return s
+    const [from, to] = [s.scene[0] + lead, s.scene[1] - tail - sourceDuration(s.speed, s.end - s.start)]
+    // Not room for both: share out what there is.
+    if (from > to) return { ...s, srcStart: Math.max(s.scene[0], from - ((from - to) * lead) / (lead + tail)) }
+    return { ...s, srcStart: Math.min(to, Math.max(from, s.srcStart)) }
+  })
+  const share = (room: number, need: number) => (need > 0 ? Math.max(0, room) / need : 1)
+  return placed.map((s, i) => {
+    if (!i || !s.transition.duration) return s
+    const before = placed[i - 1]
+    const ended = before.srcStart + sourceDuration(before.speed, before.end - before.start)
+    const fits = Math.min(
+      1,
+      s.scene ? share(s.srcStart - s.scene[0], sides[i].lead) : 1,
+      before.scene ? share(before.scene[1] - ended, sides[i - 1].tail) : 1,
+    )
+    const duration = s.transition.duration * fits
+    if (fits > 0.999) return s
+    if (fits >= ENOUGH && duration >= SHORTEST) return { ...s, transition: { ...s.transition, duration } }
+    return s.transition.byHand || s.locked ? s : { ...s, transition: { type: 'cut', duration: 0 } }
+  })
 }
 
 /** The shortest piece worth splitting a shot into, in seconds: any less and the edit stutters. */

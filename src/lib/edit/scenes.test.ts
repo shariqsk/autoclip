@@ -5,7 +5,7 @@ import { synthesizeDemoSong } from '../demo/song'
 import type { AssignableClip } from './assign'
 import { makePlan } from './plan'
 import { STYLES } from './presets'
-import { insideScene, sceneAround, scenesOf } from './scenes'
+import { insideScene, roomForTransitions, sceneAround, scenesOf } from './scenes'
 import { sourceDuration } from './speed'
 import { layerAt } from './timeline'
 
@@ -103,6 +103,49 @@ describe('footage with cuts of its own', () => {
 
     it('leaves a shot that is clear of them where it is', () => {
       expect(insideScene(shot(7, 1), footage)).toMatchObject({ srcStart: 7, speed: { kind: 'constant', speed: 1 } })
+    })
+  })
+
+  describe('transitions between scenes', () => {
+    const pair = (a: Partial<Shot>, b: Partial<Shot>, byHand?: boolean) => {
+      const base = { speed: { kind: 'constant', speed: 1 }, transition: { type: 'cut', duration: 0 } }
+      const transition = { type: 'fade', duration: 0.4, byHand }
+      const shots = [
+        { ...base, start: 0, end: 1, ...a },
+        { ...base, start: 1, end: 2, transition, ...b },
+      ] as Shot[]
+      return roomForTransitions(shots, () => false)
+    }
+    /** How far each side moves from one frame of the transition to the next. */
+    const steps = ([a, b]: Shot[]) => {
+      const half = b.transition.duration / 2
+      const n = Math.floor(half * 2 * 30)
+      return [a, b].flatMap((s) =>
+        Array.from({ length: n }, (_, i) => layerAt(s, 1 - half + (i + 1) / 30).srcTime - layerAt(s, 1 - half + i / 30).srcTime),
+      )
+    }
+
+    it('slides shots so both sides keep playing', () => {
+      const shots = pair({ srcStart: 6, scene: [5, 7] }, { srcStart: 10, scene: [10, 13] })
+      expect(shots[0].srcStart).toBeCloseTo(5.8)
+      expect(shots[1].srcStart).toBeCloseTo(10.2)
+      expect(shots[1].transition.duration).toBe(0.4)
+      expect(Math.min(...steps(shots))).toBeGreaterThan(0.03)
+    })
+
+    it('shortens one there is not enough footage for', () => {
+      const shots = pair({ srcStart: 6, scene: [6, 7.12] }, { srcStart: 10, scene: [9, 13] })
+      expect(shots[1].transition.duration).toBeCloseTo(0.24)
+      expect(Math.min(...steps(shots))).toBeGreaterThan(0.03)
+    })
+
+    it('cuts when there is none, unless it was asked for', () => {
+      const full = [
+        { srcStart: 6, scene: [6, 7] },
+        { srcStart: 10, scene: [9, 13] },
+      ] as [Partial<Shot>, Partial<Shot>]
+      expect(pair(...full)[1].transition).toEqual({ type: 'cut', duration: 0 })
+      expect(pair(...full, true)[1].transition.type).toBe('fade')
     })
   })
 })

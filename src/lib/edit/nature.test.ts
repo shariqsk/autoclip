@@ -107,9 +107,11 @@ describe('a slow burn', () => {
     expect(held.reduce((a, b) => a + b, 0) / held.length).toBeGreaterThan(1.5)
   })
 
-  it('is aura instead when nobody gives anything away', () => {
+  it('is aura instead when nobody gives anything away and there is action to cut the stares against', () => {
     const cold = clip('cold', 120, () => ({ size: 0.8, steely: 0.9, motion: 0.1, talk: 0.5 }))
-    expect(cut([cold], { story: 'auto' }).story).toBe('aura')
+    const chase = clip('chase', 12, () => ({ motion: 0.55, interest: 0.9 }))
+    expect(cut([cold, chase], { story: 'auto' }).story).toBe('aura')
+    expect(cut([cold], { story: 'auto' }).story).toBe('heart')
   })
 })
 

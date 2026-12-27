@@ -232,8 +232,8 @@ export function pickStory(song: SongAnalysis, window: SongWindow, clips: Assigna
   const posed = secondsOf(usable, (c, i) => c.faces!.steely[i] > 0.6 && c.faces!.size[i] > 0.35 && c.analysis.motion[i] < 0.35)
   const action = secondsOf(clips, (c, i) => c.analysis.interest[i] > 0.6)
   const drop = song.drops.find((d) => d.time > window.start && d.time < window.end)?.time ?? window.start + length * 0.35
-  // Footage about people is told through them: cold and unreadable, or full of feeling.
-  if (dramaOf(clips) > 0.5) return posed > sad + happy ? 'aura' : 'heart'
+  // Footage about people is told through them. Stares need something to be cut against, or they're a slow burn too.
+  if (dramaOf(clips) > 0.5) return posed > sad + happy && action > length * 0.2 ? 'aura' : 'heart'
   const level = (from: number, to: number) => {
     const part = song.envelope.slice(Math.floor(from / song.envelopeRate), Math.max(1, Math.ceil(to / song.envelopeRate)))
     return part.reduce((a, b) => a + b, 0) / Math.max(1, part.length)

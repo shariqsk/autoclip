@@ -14,7 +14,7 @@
 
 </div>
 
-AutoClip is an auto editor for beat-synced edits. Give it a song and a pile of clips (fight footage, game highlights, a trip, anything) and it hears the tempo, the build and the drop, watches every second of your footage for the moments that hit, and cuts an edit on its own: a slowed black-and-white intro, a build that tightens into the drop, the knockout landing exactly on it, and the action cut on the strongest beats after. Everything runs on your device, including the AI. Nothing is uploaded.
+AutoClip is an auto editor for beat-synced edits. Give it a song and a pile of clips (a show, a film, a game, a fight, a trip, photos of friends, anything) and it hears the tempo, the build and the drop, watches every second of your footage for the moments that hit, and cuts an edit on its own: a slowed black-and-white intro, a build that tightens into the drop, the biggest moment landing exactly on it, and the action cut on the strongest beats after. Everything runs on your device, including the AI. Nothing is uploaded.
 
 ![AutoClip in the Deck layout: the edit plays on a sampler-style screen, styles and settings sit behind a row of function buttons, takes are pads, and the tape along the bottom shows the arc over the song and the shots](docs/deck.jpg)
 
@@ -45,7 +45,7 @@ The apps aren't code-signed yet, so your OS will ask before opening them the fir
 
 ## How it cuts
 
-Most auto-editors drop a cut on every beat and call it synced. That reads as random. AutoClip plans the edit the way people cut fight and sports edits by hand, as an arc:
+Most auto-editors drop a cut on every beat and call it synced. That reads as random. AutoClip plans the edit the way people cut them by hand, as an arc:
 
 |     | Part          | What happens                                                                                                                                 |
 | --- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,6 +55,8 @@ Most auto-editors drop a cut on every beat and call it synced. That reads as ran
 | 04  | **Drop**      | The single best moment in all your footage lands exactly on it: colour slams back in, the frame freezes on the impact, a nameplate wipes in. |
 | 05  | **Flurry**    | The action after the drop, cut on the strongest beats rather than a fixed count, each shot lined up so its action lands on its accent.       |
 | 06  | **Outro**     | One last held shot, slowed, fading to black.                                                                                                 |
+
+That's the classic shape. A pack can have its own: one clip on repeat and then a slideshow, a whole play in one take and then its replays, or a scene cut around what someone says in it.
 
 The tape along the bottom of the app draws this arc over the song's waveform and the shots, so you can see exactly why each cut is where it is.
 
@@ -75,33 +77,50 @@ The tape along the bottom of the app draws this arc over the song's waveform and
 - The point of action is tracked through each clip, so vertical edits reframe to follow it.
 - Mark a clip as **Hero** to save it for the drop, or **Bench** it.
 
-**Nine styles**
+**Thirteen packs, by the kind of edit**
 
-| Style         | For                                                     | Feel                                                               |
-| ------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
-| **Aura**      | Highlight reels, tributes, sports, anything with a peak | A black-and-white intro, then colour slams in on the big moment    |
-| **Rush**      | Highlight mixtapes, sports, anything fast               | Rapid cuts, motion blur and big stacked lyrics                     |
-| **Phonk**     | Aggressive sports edits, cars, gym                      | Cowbell cuts and hard hits: near black, then crows on the drop     |
-| **Velocity**  | Skate, dance, cars, anything with motion                | Speed ramps that slow on the hit and rip back up                   |
-| **Cinematic** | Trailers, retirement tributes, travel films             | Letterbox, slow pushes and a hero shot that breathes               |
-| **Lyric**     | Song edits, tributes, emotional moments                 | Light leaks, glow and the lyrics written in, word by word          |
-| **Spotlight** | Intros, walkouts, one person in the spotlight           | Dark and washed out, the whole shot on black, the name behind them |
-| **Smooth**    | Travel, vlogs, day-in-the-life, product reels           | Opens on a collage, then whip pans and an easy rhythm              |
-| **Throwback** | Recaps, friends, old footage, birthdays                 | Film grain, warm fades, memories cut slow                          |
+A pack is a way of making an edit, not a filter: it decides the shape, the pace, what a good shot is and how it all looks. The song and the footage decide the rest, so the same pack comes out different every time. The **Packs** tab says which ones suit the footage you've added.
 
-**Stories.** An edit can be about something. Pick one in the **Story** tab, or leave it on **Auto** and AutoClip goes with the one your footage and song tell best:
+| Pack                   | For                                             | What it does                                                                                      |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| _Sports and action_    |                                                 |                                                                                                   |
+| **Aura**               | Highlight reels, tributes, anything with a peak | A black-and-white intro, then colour slams in on the big moment                                   |
+| **Rush**               | Highlight mixtapes, anything fast               | Rapid cuts, motion blur and big stacked lyrics                                                    |
+| **Velocity**           | Skate, dance, cars, anything with motion        | Speed ramps that slow on the hit and rip back up                                                  |
+| **Matchday**           | Goals, dunks, one great play                    | The whole play in one take, then every angle of it, opening out of the floodlights                |
+| _Film and TV_          |                                                 |                                                                                                   |
+| **Quiet**              | Characters, couples, goodbyes                   | Long looks and hard cuts in warm light, with nothing in the way                                   |
+| **Monologue**          | Speeches, quotes, the scene everyone remembers  | A line from a scene leads: the speaker in sync, cutaways between, their words on screen           |
+| **Cinematic**          | Trailers, retirement tributes, travel films     | Letterbox, slow pushes and a hero shot that breathes                                              |
+| **Spotlight**          | Intros, walkouts, one person in the spotlight   | Dark and washed out, the whole shot on black, the name behind them                                |
+| _Friends and memories_ |                                                 |                                                                                                   |
+| **On repeat**          | Casts, friends, photos and clips mixed together | One clip on a loop, then a slideshow on a white page: a run of stills on the beat, one that moves |
+| **Smooth**             | Travel, vlogs, day-in-the-life, product reels   | Opens on a collage, then whip pans and an easy rhythm                                             |
+| **Throwback**          | Recaps, old footage, birthdays                  | Film grain, warm fades, memories cut slow                                                         |
+| _Led by the song_      |                                                 |                                                                                                   |
+| **Phonk**              | Aggressive edits, cars, gym                     | Cowbell cuts and hard hits: near black, then crows on the drop                                    |
+| **Lyric**              | Song edits, tributes, emotional moments         | Light leaks, glow and the lyrics written in, word by word                                         |
+
+**Knows what it's watching.** In a match, the best moments are where the most happens. In a film or a show they're on people's faces, and the busiest second is usually someone walking past the camera. AutoClip works out which it's been given and picks moments to match.
+
+**A line from a scene.** Whisper listens to your footage on your device and writes down what's said. Tap a sentence in the **Sound** tab and the edit is cut to it: the music ducks, whoever is talking is on screen in sync, cutaways fill the gaps, and it finishes as the drop lands.
+
+**Stories.** An edit can be about something. Pick one in the **Story** tab, or leave it on **Auto** and AutoClip goes with the one the pack is made for, or the one your footage and song tell best:
 
 - **Highlights:** the build, the biggest moment, then non-stop action.
 - **Comeback:** beaten and in black and white until the drop, then fighting back in full colour.
 - **Downfall:** on top of the world, until the drop takes it away and the colour drains.
-- **Aura:** still, cold stares and poses, cut against bursts of fighting.
+- **Aura:** still, cold stares and poses, cut against bursts of action.
 - **The rise:** from the quiet work to the top, with the colour coming in on the way.
+- **Slow burn:** looks held a little too long, until it all comes out on the drop.
+- **One play:** the whole play in one take, then every angle of it.
+- **On repeat:** one clip going round and round, then the slideshow.
 
 Every shot gets a mood, read from movement, light, shot types and the expressions on people's faces (all on your device), and the quiet ones are held long enough to land.
 
-**Packs.** A pack is a whole look: one colour treatment, one kind of light and a few ideas that belong together, directed across the edit. The drop gets the signature, every big moment after it gets a different idea from the last, and the shots in between are left to breathe. The style picks one for you, or choose in the **Effects** tab:
+**Effect sets.** An effect set is a whole look: one colour treatment, one kind of light and a few ideas that belong together, directed across the edit. The drop gets the signature, every big moment after it gets a different idea from the last, and the shots in between are left to breathe. The pack picks one for you, or choose in the **Effects** tab:
 
-| Pack              | What happens                                                            |
+| Set               | What happens                                                            |
 | ----------------- | ----------------------------------------------------------------------- |
 | **Metamorphosis** | Violet dusk, a line of light, and butterflies pouring out of the drop   |
 | **Divine**        | Black and gold: wings, a halo, and someone turning to metal             |
@@ -110,31 +129,33 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 | **After dark**    | Deep blue night, neon tube light, and movement that leaves a trace      |
 | **In bloom**      | Soft light and drifting blossom, for the ones that should hurt a little |
 | **Raw**           | Colour, cuts and camera. Nothing drawn on top                           |
+| **Matchday**      | Floodlights: shots that open out of the dark, the glare or a blur       |
 | **Home video**    | Found footage: tape colour, leaks of light, memories out of order       |
 
-**Effects.** 38 of them, each sampled live on your own footage. Tap to add or remove one, slide to set how much. Nothing you do there moves a cut.
+**Effects.** 41 of them, each sampled live on your own footage. Tap to add or remove one, slide to set how much. Nothing you do there moves a cut.
 
 - **From the person:** butterflies, wings, crows, blossom, a halo, burning eyes, fists of fire. They come out from behind them and stay with them as they move.
 - **Change the person:** an aura, a neon outline, shadow clones, a gold statue, a shadow form, dust.
 - **Change the world:** a galaxy or an inferno behind them, a spotlight, colour pop.
 - **On the hits:** shockwave, zoom burst, lens punch, beat punch, camera shake, RGB split, white flash, strobe.
 - **In the air:** lightning, embers, smoke, rain.
+- **Into a shot:** floodlights coming up, out of the blackout, snapping into focus.
 - **Light and motion:** ghost trails, anamorphic flare, glow, light leaks, motion blur, slow push.
 - **Whole screen:** VHS, mirror, black-and-white intro.
 
-**Transitions.** Step out (they stay in the frame while the world changes behind them), a swarm of butterflies or crows, zoom through, whip pan, push, spin, glitch, film burn, shadow wipe, flash, crossfade and dip to black. Let the pack choose, tick the ones you want, or go with hard cuts only.
+**Transitions.** Step out (they stay in the frame while the world changes behind them), a swarm of butterflies or crows, zoom through, whip pan, push, spin, glitch, film burn, shadow wipe, flash, crossfade and dip to black. Let the effect set choose, tick the ones you want, or go with hard cuts only.
 
-**Slow motion.** Saved for the drop, and only when something is moving and the footage has the frames for it. The **Story** tab turns it off, or lets the style use it wherever it likes.
+**Slow motion.** Saved for the drop, and only when something is moving and the footage has the frames for it. The **Story** tab turns it off, or lets the pack use it wherever it likes.
 
 **Start to end.** The edit moves through your footage the way it was shot: clip by clip in the order they sit in the bin, and forward through each one, with the strongest moment nearby saved for the drop. A moment is never shown twice while there's fresh footage, and a shot never stops just short of the action it was building to. Prefer the biggest moments on the biggest hits, wherever they come from? Switch **Flow** to **Best on the hits**.
 
 **Shares.** With more than one clip in the bin, each gets a slider for how much of the edit comes from it. Leave them alone and the edit is split by how much footage each clip has.
 
-**Pace.** Every style has a shortest shot it will ever cut, so a fast song doesn't turn a calm style into rapid cuts. **Pace** in the Story tab holds every shot longer or cuts more often.
+**Pace.** Every pack has a shortest shot it will ever cut, so a fast song doesn't turn a calm pack into rapid cuts. **Pace** in the Story tab holds every shot longer or cuts more often.
 
 **Cut on hits.** Strums, stabs and fills between the beats get their own cuts (on by default), a run at most every few bars, so a three-strum riff lands three cuts without every beat becoming one.
 
-**Learn a style from your edits.** Drop in edits you love (or paste TikTok, YouTube or Instagram links in the desktop app). AutoClip watches each one frame by frame and listens to its music, lines every cut up with the beat, and learns the pacing, how the build tightens, what happens on the drop (a hero shot, a freeze-frame, a flash), how it cuts after, the effects and the look. It shows what it learned in plain words and saves it as a style of your own, next to the built-in ones. Teach it more edits any time. Three to ten edits in one vibe work best.
+**Learn a pack from your edits.** Drop in edits you love (or paste TikTok, YouTube or Instagram links in the desktop app). AutoClip watches each one frame by frame and listens to its music, lines every cut up with the beat, and learns the pacing, how the build tightens, what happens on the drop (a hero shot, a freeze-frame, a flash), how it cuts after, the effects and the look. It shows what it learned in plain words and saves it as a pack of your own, next to the built-in ones. Teach it more edits any time. Three to ten edits in one vibe work best.
 
 <p align="center"><img src="docs/learn.jpg" width="80%" alt="Learning a style from three edits: each edit's rhythm, and what was learned in plain words" /></p>
 
@@ -144,16 +165,16 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 
 **Moments.** Long clips (a full round, a whole game) get a **Moments** button: AutoClip suggests their best few seconds, previews each on a loop, lets you trim them or drag out your own on the clip's action line, and adds the ones you pick as clips of their own. Nothing is re-encoded.
 
-**Takes, not drafts.** Every cut is kept as a numbered take. **Remix** shoots a new one (shots you've locked stay put), **C** flips back to the last take to compare, and you can star, rename and duplicate. Changing the style or length re-cuts the current take unless you've starred or edited it.
+**Takes, not drafts.** Every cut is kept as a numbered take. **Remix** shoots a new one (shots you've locked stay put), **C** flips back to the last take to compare, and you can star, rename and duplicate. Changing the pack or length re-cuts the current take unless you've starred or edited it.
 
-**Director mode** (one button, hidden until you want it) opens the tape up: zoom, drag any cut (it snaps to the beat; hold Alt to move freely), and an inspector for every shot: swap the clip, slide the in-point along the clip's action line, re-pick the next-best moment, speed (1×, slow, ramp, freeze), the transition in, and every effect on it. Split, lock, remove, undo and redo.
+**Director mode** (one button, hidden until you want it) opens the tape up: zoom, drag any cut (it snaps to the beat; hold Alt to move freely), and an inspector for every shot: swap the clip, slide the in-point along the clip's action line, re-pick the next-best moment, speed (1×, slow, ramp, freeze, still), the transition in, and every effect on it. Split, lock, remove, undo and redo.
 
 **Text**
 
 - **Lyrics, heard:** Whisper transcribes the song's vocals on your device for word-timed captions.
 - **Subtitle files:** `.srt` and `.lrc` (including word-timed LRC).
 - **Words on the beat:** "WHO. IS. THE. GOAT." one word per beat, landing right before the drop.
-- **Title card**, a **fighter nameplate** that wipes in on the drop (name and record), and an **@handle** watermark.
+- **Title card**, a **nameplate** that wipes in on the drop (a name and a line under it), and an **@handle** watermark.
 - Six caption styles: pop, karaoke, impact, clean, glitch, typewriter.
 
 **Sound**
@@ -164,9 +185,11 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 
 **Look:** fourteen grades (natural, punchy, teal and orange, black and white, golden hour, ice, faded film, neon, bleach, onyx, dusk, night, ember, mist), film grain, vignette and letterbox. Every effect is rendered on the GPU by one WebGL shader shared by the preview and the export, so what you see is what you get.
 
+**Frame:** 9:16, 16:9, 1:1, 4:5 and 4:3. Footage that's another shape can fill the frame, sit over a blur or on black, or be laid on a white page like a print.
+
 **Export:** one-click presets for TikTok/Reels/Shorts, YouTube, Instagram feed and a 4K60 master, or set resolution (up to 4K), frame rate (24/30/60) and quality by hand. H.264 + AAC MP4, encoded in a few seconds on your hardware. Captions as `.srt` and the soundtrack as `.wav` too.
 
-**Find footage by name** (desktop app): press **Find**, type who the edit is about and AutoClip searches YouTube the way editors do: scene packs, highlights and b-roll together, or just walkouts, emotional moments or whatever you type. A misspelled name still works, and when nobody has made a scene pack the best other footage comes first. Tick the clips you want, find the song the same way (or keep the one you have) and press **Make the edit**. **Free to reuse only** keeps to videos marked Creative Commons. Footage of fights, matches and films usually belongs to a league or studio, and YouTube's terms don't allow downloads without permission, so only use what you have the rights to.
+**Find footage by name** (desktop app): press **Find**, type who the edit is about and AutoClip searches YouTube the way editors do: scene packs, highlights and b-roll together, or just scenes, walkouts, emotional moments or whatever you type. A misspelled name still works, and when nobody has made a scene pack the best other footage comes first. Tick the clips you want, find the song the same way (or keep the one you have) and press **Make the edit**. **Free to reuse only** keeps to videos marked Creative Commons. Footage of fights, matches and films usually belongs to a league or studio, and YouTube's terms don't allow downloads without permission, so only use what you have the rights to.
 
 **Songs and footage from links** (desktop app): paste a Spotify, YouTube, TikTok, Instagram, X or SoundCloud link, or just paste anywhere in the window. Spotify tracks are matched to the best upload of the song. Downloads run in parallel and retry on their own when a site refuses a stream.
 
@@ -257,7 +280,7 @@ electron/search.mjs         finding footage and songs by name
 electron/links.mjs          downloading them, and anything pasted as a link
 src/
 ├── App.tsx                 picks the layout's shell, mounts the dialogs
-├── components/             sound, footage, stage, takes, rail (style, story, effects, clips, frame, look, text, sound), tape, dialogs
+├── components/             sound, footage, stage, takes, rail (packs, story, effects, clips, frame, look, text, sound), tape, dialogs
 │   └── shell/              the four layouts (Deck, Studio, Flyer, Glass), start screens, look picker, beat pulse
 ├── state/                  store, actions, derived render state, settings, autosave, playhead
 ├── styles/                 colourways, the shared control kit, one stylesheet per layout

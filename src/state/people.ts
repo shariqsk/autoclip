@@ -3,8 +3,8 @@
 
 import { faceFocus, framedOnStars, presence, type Presence } from '../lib/people/presence'
 import { faceMoods } from '../lib/people/expression'
-import { castOf } from '../lib/people/cluster'
-import { scanClipFaces } from '../lib/people/client'
+import { markFaces, recount } from '../lib/people/cluster'
+import { groupFaces, scanClipFaces } from '../lib/people/client'
 import type { CastRole, Clip, ClipAnalysis, ClipFaces, Person } from '../lib/types'
 import { grabFaces } from '../lib/video/posters'
 import { watchedRanges } from '../lib/video/watched'
@@ -85,8 +85,15 @@ export async function findPeopleInFootage(opts: { quiet?: boolean } = {}) {
 
 /** Group every face found so far into people, keeping names and roles, and grab new portraits. */
 async function regroup(quiet = false) {
-  setState((s) => castOf(s.faces, s.people))
-  const { people } = getState()
+  const { faces, people: known } = getState()
+  const { people, personOf } = await groupFaces(faces, known)
+  setState((s) => {
+    // Clips may have gone, and people been picked or named, while this ran.
+    const left = Object.fromEntries(Object.entries(markFaces(faces, personOf)).filter(([id]) => s.faces[id]))
+    const now = new Map(s.people.map((p) => [p.id, p]))
+    const kept = people.map((p) => ({ ...p, name: (now.get(p.id) ?? p).name, role: (now.get(p.id) ?? p).role }))
+    return { faces: { ...s.faces, ...left }, people: recount(left, kept) }
+  })
   if (!people.length && !quiet) toast('No faces big enough to recognize in this footage.', 'info')
   // New footage of someone you starred or cut changes what the edit should show.
   playhead.whenStopped(people.some((p) => p.role) ? recut : facesFound)

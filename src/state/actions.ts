@@ -11,7 +11,7 @@ import { getStyle } from '../lib/edit/presets'
 import { newSeed } from '../lib/edit/rng'
 import { autoStory } from '../lib/edit/story'
 import { speak, toWhisperPcm, transcribe, type ModelStatus } from '../lib/ml/client'
-import { castOf } from '../lib/people/cluster'
+import { recount } from '../lib/people/cluster'
 import type { CaptionLine, Clip, EditPlan, SongAnalysis } from '../lib/types'
 import { clearSaved } from './persist'
 import { saveRailTab, type RailTab } from './rail'
@@ -189,7 +189,7 @@ export function removeClip(id: string) {
     const { [id]: _read, ...content } = s.content
     const { [id]: _said, ...heard } = s.heard
     const line = s.line?.clipId === id ? null : s.line
-    return { clips: s.clips.filter((c) => c.id !== id), ...castOf(faces, s.people), content, heard, line }
+    return { clips: s.clips.filter((c) => c.id !== id), faces, people: recount(faces, s.people), content, heard, line }
   })
   void portraits()
   if (activeDraft()?.plan.shots.some((shot) => shot.clipId === id)) footageChanged()
@@ -245,7 +245,8 @@ export function addMoments(sourceId: string, moments: { start: number; end: numb
     const at = s.clips.findIndex((c) => c.id === sourceId)
     const clips = s.clips.map((c) => (c.id === sourceId && benchSource ? { ...c, pin: 'skip' as const } : c))
     clips.splice(at + 1, 0, ...added)
-    return { clips, faces: { ...s.faces, ...faces }, content: { ...s.content, ...content } }
+    const all = { ...s.faces, ...faces }
+    return { clips, faces: all, people: recount(all, s.people), content: { ...s.content, ...content } }
   })
   toast(`${added.length} moment${added.length === 1 ? '' : 's'} added${benchSource ? `; the full clip is benched` : ''}.`, 'success')
   binChanged()

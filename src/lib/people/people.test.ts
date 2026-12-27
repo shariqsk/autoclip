@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipAnalysis, ClipFaces, FaceSighting } from '../types'
-import { castOf, distance, findPeople } from './cluster'
+import { distance, findPeople, markFaces, recount } from './cluster'
 import { faceFocus, framedOnStars, presence } from './presence'
 
 // Deterministic pseudo-random numbers.
@@ -54,6 +54,39 @@ describe('finding people', () => {
     expect(personOf.get('b#0')).toBe(main.id)
   })
 
+  it('knows someone who looks different from shot to shot, by following them through the shots in between', () => {
+    const faces = footage()
+    const [from, to] = [faces.a.sightings[0].descriptor, Float32Array.from({ length: 128 }, (_, i) => (i % 3 ? 0.04 : -0.06))]
+    expect(distance(from, to)).toBeGreaterThan(0.6)
+    // Turning their head: each look is close to the last, and the last is far from the first.
+    faces.turn = {
+      step: 0.5,
+      sightings: Array.from({ length: 9 }, (_, i) => ({
+        ...faces.a.sightings[0],
+        t: i * 0.5,
+        descriptor: from.map((v, k) => v + ((to[k] - v) * i) / 8),
+      })),
+    }
+    const { people, personOf } = findPeople(faces)
+    expect(people).toHaveLength(3)
+    expect(personOf.get('turn#8')).toBe(personOf.get('a#0'))
+  })
+
+  it('never takes two people seen side by side for one, however alike', () => {
+    const faces = footage()
+    const twin = (f: FaceSighting): FaceSighting => ({ ...f, box: [0.1, 0.2, 0.16, 0.2], descriptor: f.descriptor.map((v) => v + 0.02) })
+    faces.a.sightings.push(...faces.a.sightings.slice(0, 30).map(twin))
+    const { personOf } = findPeople(faces)
+    expect(personOf.get('a#38')).toBeDefined()
+    expect(personOf.get('a#38')).not.toBe(personOf.get('a#0'))
+  })
+
+  it('makes nobody out of faces too small to tell apart', () => {
+    const faces = footage()
+    for (const { sightings } of Object.values(faces)) for (const f of sightings) f.box = [0.4, 0.2, 0.03, 0.05]
+    expect(findPeople(faces).people).toEqual([])
+  })
+
   it('drops passers-by seen only once or twice', () => {
     const faces = footage()
     faces.a.sightings.push({ ...faces.a.sightings[0], descriptor: Float32Array.from({ length: 128 }, () => 0.5) })
@@ -93,10 +126,11 @@ describe('finding people', () => {
 })
 
 describe('the cast of the clips in the bin', () => {
-  const before = castOf(footage(), [])
+  const found = findPeople(footage())
+  const before = { people: found.people, faces: markFaces(footage(), found.personOf) }
   const named = before.people.map((p, i) => ({ ...p, name: `Person ${i}`, thumb: `blob:${p.best.clipId}` }))
   const { b, ...left } = before.faces
-  const after = castOf(left, named)
+  const after = { people: recount(left, named) }
 
   it('marks every face with the person it belongs to', () => {
     expect(b.sightings[0].personId).toBe(before.people[0].id)
@@ -116,7 +150,7 @@ describe('the cast of the clips in the bin', () => {
   })
 
   it('has nobody in it once every clip is gone', () => {
-    expect(castOf({}, named).people).toEqual([])
+    expect(recount({}, named)).toEqual([])
   })
 })
 

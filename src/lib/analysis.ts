@@ -22,7 +22,13 @@ function clipWorker(): Worker {
   return clipWorkers[rr++ % clipWorkers.length]
 }
 
-export function analyzeClipFile(file: File, kind: 'video' | 'image', onProgress: (f: number) => void): Promise<ClipResult> {
+/** A quick, rough read of a video (or all of a photo): enough for a first cut while the videos are watched. */
+export const glanceAtClip = (file: File, kind: 'video' | 'image') => readClip({ file, kind, pass: 'glance', wantPosters: true }, () => {})
+
+export const watchClip = (file: File, wantPosters: boolean, onProgress: (f: number) => void) =>
+  readClip({ file, kind: 'video', pass: 'watch', wantPosters }, onProgress)
+
+function readClip(job: Omit<ClipWorkerRequest, 'id'>, onProgress: (f: number) => void): Promise<ClipResult> {
   const id = nextId++
   const worker = clipWorker()
   return new Promise((resolve, reject) => {
@@ -37,7 +43,7 @@ export function analyzeClipFile(file: File, kind: 'video' | 'image', onProgress:
       }
     }
     worker.addEventListener('message', onMessage)
-    worker.postMessage({ id, file, kind } satisfies ClipWorkerRequest)
+    worker.postMessage({ id, ...job } satisfies ClipWorkerRequest)
   })
 }
 

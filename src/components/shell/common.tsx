@@ -22,6 +22,7 @@ function useStatus(): { text: string; live: boolean; busy: boolean } {
   if (demo !== null) return { text: `Shooting demo footage ${Math.round(demo * 100)}%`, live: false, busy: true }
   if (downloads) return { text: `Downloading ${downloads} link${downloads > 1 ? 's' : ''}`, live: false, busy: true }
   if (song && song.status !== 'ready' && song.status !== 'error') return { text: `Listening · ${song.stage}`, live: false, busy: true }
+  if (watching && draft) return { text: `First cut in · refining it, ${ready}/${clips.length} clips watched`, live: true, busy: true }
   if (watching) return { text: `Watching footage · ${ready}/${clips.length}`, live: false, busy: true }
   if (draft) return { text: `Take ${takeNo} · ${getStyle(draft.style).name} · ${draft.plan.shots.length} shots`, live: true, busy: false }
   if (song && !clips.length) return { text: 'Song in · add footage', live: false, busy: false }

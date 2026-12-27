@@ -12,7 +12,7 @@ import { cx } from './format'
 
 export function CutButton({ className, label }: { className?: string; label?: [string, string] }) {
   const takes = useApp((s) => s.drafts.length)
-  const canEdit = useApp((s) => !!s.song?.analysis && s.clips.some((c) => c.status === 'ready'))
+  const canEdit = useApp((s) => !!s.song?.analysis && s.clips.some((c) => c.analysis))
   const [first, again] = label ?? ['Cut it', 'Remix']
   return (
     <button

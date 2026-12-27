@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseRanges, scout, watchBudget, type Survey } from './scout'
+import { bytesPerSecond, chooseRanges, likelyCuts, scout, watchBudget, type FrameSize, type Survey } from './scout'
 import { fitWatched, rangeSeconds, withinRanges, type Range } from './watched'
 
 const HOUR = 3600
@@ -77,5 +77,37 @@ describe('watched ranges', () => {
     expect(fitWatched(ranges, 18, 4, 17)).toBe(50)
     expect(fitWatched(ranges, 30, 4)).toBe(50)
     expect(fitWatched(ranges, 58, 11)).toBeNull()
+  })
+})
+
+describe('reading the index', () => {
+  /** Thirty seconds at 30 frames a second, a keyframe every five, with `extra` frames changed. */
+  const index = (extra: Record<number, Partial<FrameSize>> = {}): FrameSize[] =>
+    Array.from({ length: 900 }, (_, i) => ({
+      time: i / 30,
+      key: i % 150 === 0,
+      bytes: i % 150 === 0 ? 90_000 : 6_000 + (i % 7) * 500,
+      ...extra[i],
+    }))
+
+  it('finds a new scene from a frame that had to start over, or an early keyframe', () => {
+    expect(likelyCuts(index())).toEqual([])
+    const key = { key: true, bytes: 85_000 }
+    const not = { key: false, bytes: 7_000 }
+    // The encoder counts to its next keyframe from the early one.
+    const cuts = likelyCuts(index({ 200: { bytes: 70_000 }, 520: key, 600: not, 670: key, 750: not, 820: key }))
+    expect(cuts).toEqual([200 / 30, 520 / 30])
+  })
+
+  it("doesn't take a busy stretch for a string of cuts", () => {
+    const busy = Object.fromEntries(Array.from({ length: 60 }, (_, k) => [300 + k + 1, { bytes: 45_000 }]))
+    expect(likelyCuts(index(busy))).toEqual([])
+  })
+
+  it('counts only the moving picture, not the keyframes', () => {
+    const bytes = bytesPerSecond(index(), 30)
+    expect(bytes).toHaveLength(30)
+    expect(Math.max(...bytes)).toBeLessThan(300_000)
+    expect(bytes[0]).toBeLessThan(bytes[1])
   })
 })

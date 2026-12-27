@@ -1,7 +1,7 @@
 // Everything the UI can ask for: bringing in media, making and remixing edits, drafts, hand edits
 // with undo, captions and voiceover.
 
-import { analyzeClipFile, analyzeSongPcm, CLIP_WORKERS } from '../lib/analysis'
+import { analyzeSongPcm, CLIP_WORKERS, glanceAtClip, watchClip } from '../lib/analysis'
 import { audioContext, bufferFromSamples, decodeAudioFile, toAnalysisPcm } from '../lib/audio/decode'
 import { encodeWav } from '../lib/audio/wav'
 import { beatWords, groupWords, parseCaptionFile, titleCard, toEditTime } from '../lib/captions/parse'
@@ -19,6 +19,7 @@ import { createSlots, desktopError, linkProblem, parseLink, toFile } from '../li
 import { sliceAnalysis } from '../lib/video/moments'
 import { clipContent, readNewClips } from './content'
 import { castPresence, clipFaceMoods, scanNewClips } from './people'
+import { playhead } from './playhead'
 import { activeDraft, getState, setState, toast, updateClip, updateDraft, type AppState, type Download, type Draft } from './store'
 
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|weba)$/i
@@ -79,9 +80,12 @@ export async function setSongFile(file: File, preDecoded?: AudioBuffer) {
 }
 
 let clipCounter = 0
-// Analysis runs a few clips at a time; the queue keeps the order the files were added in.
-const queue: string[] = []
-let running = 0
+// Clips are read a few at a time, in the order they were added. Videos are read twice: everything new gets
+// a quick glance first, so the first cut is there right away, and then the videos are watched properly.
+const toGlance: string[] = []
+const toWatch: string[] = []
+let glancing = 0
+let watching = 0
 
 export function addClips(files: File[], link?: string) {
   const clips: Clip[] = files.map((file) => ({
@@ -97,37 +101,79 @@ export function addClips(files: File[], link?: string) {
     progress: 0,
   }))
   setState((s) => ({ clips: [...s.clips, ...clips] }))
-  queue.push(...clips.map((c) => c.id))
+  toGlance.push(...clips.map((c) => c.id))
+  toWatch.push(...clips.filter((c) => c.kind === 'video').map((c) => c.id))
   pump()
 }
 
+const clipById = (id: string) => getState().clips.find((c) => c.id === id)
+
 function pump() {
-  while (running < CLIP_WORKERS && queue.length) {
-    const id = queue.shift()!
-    const clip = getState().clips.find((c) => c.id === id)
+  while (glancing + watching < CLIP_WORKERS) {
+    const glance = toGlance.length > 0
+    // Watching keeps every core and the decoder busy: not while someone is waiting for a first cut.
+    if (!glance && glancing) return
+    const id = (glance ? toGlance : toWatch).shift()
+    if (id === undefined) return
+    const clip = clipById(id)
     if (!clip) continue
-    running++
-    updateClip(id, { status: 'analyzing' })
-    analyzeClipFile(clip.file, clip.kind, (progress) => updateClip(id, { progress }))
-      .then(({ analysis, thumbs }) =>
-        updateClip(id, { analysis, thumbs: thumbs.map((b) => URL.createObjectURL(b)), status: 'ready', progress: 1 }),
-      )
-      .catch((err) => {
-        const error = err instanceof Error ? err.message : String(err)
-        updateClip(id, { status: 'error', error })
-        toast(`${clip.name}: ${error}`, 'error')
-      })
-      .finally(() => {
-        running--
-        pump()
-        if (running || queue.length) return
-        // The first edit makes itself; after that, new footage goes into the take on screen.
-        if (getState().drafts.length) footageChanged()
-        else maybeAutoEdit()
-        scanNewClips()
-        void readNewClips()
-      })
+    if (glance) void glanceAt(clip)
+    else void watch(clip)
   }
+}
+
+async function glanceAt(clip: Clip) {
+  glancing++
+  updateClip(clip.id, { status: 'analyzing' })
+  try {
+    const { analysis, thumbs } = await glanceAtClip(clip.file, clip.kind)
+    // One look is all there is to a photo.
+    const done = clip.kind === 'image' ? ({ status: 'ready', progress: 1 } as const) : {}
+    updateClip(clip.id, { analysis, thumbs: thumbs.map((b) => URL.createObjectURL(b)), ...done })
+  } catch (err) {
+    // A video runs into the same problem when it's watched, and says so then.
+    if (clip.kind === 'image') clipFailed(clip, err)
+  }
+  glancing--
+  if (!glancing && !toGlance.length) footageIn()
+  pump()
+}
+
+function clipFailed(clip: Clip, err: unknown) {
+  const error = err instanceof Error ? err.message : String(err)
+  updateClip(clip.id, { analysis: null, status: 'error', error })
+  toast(`${clip.name}: ${error}`, 'error')
+}
+
+async function watch(clip: Clip) {
+  watching++
+  updateClip(clip.id, { status: 'analyzing' })
+  try {
+    const wantPosters = !clip.thumbs.length
+    const { analysis, thumbs } = await watchClip(clip.file, wantPosters, (progress) => updateClip(clip.id, { progress }))
+    const posters = thumbs.length ? { thumbs: thumbs.map((b) => URL.createObjectURL(b)) } : {}
+    updateClip(clip.id, { analysis, ...posters, status: 'ready', progress: 1 })
+    if (thumbs.length) clip.thumbs.forEach((t) => URL.revokeObjectURL(t))
+  } catch (err) {
+    clipFailed(clip, err)
+  }
+  watching--
+  if (!watching && !glancing && !toGlance.length && !toWatch.length) footageWatched()
+  pump()
+}
+
+/** There's enough to cut with: the first edit makes itself; after that, new footage goes into the take on screen. */
+function footageIn() {
+  if (getState().drafts.length) footageChanged()
+  else maybeAutoEdit()
+}
+
+/** Every clip has been watched properly: do the cut again with what's in them. */
+function footageWatched() {
+  if (!getState().drafts.length) maybeAutoEdit()
+  else playhead.whenStopped(refine)
+  scanNewClips()
+  void readNewClips()
 }
 
 export function removeClip(id: string) {
@@ -220,8 +266,9 @@ export function moveClip(id: string, delta: number) {
   binChanged()
 }
 
+/** Clips there's enough known about to cut with. */
 export function readyClips(): Clip[] {
-  return getState().clips.filter((c) => c.status === 'ready' && c.analysis)
+  return getState().clips.filter((c) => c.status !== 'error' && c.analysis)
 }
 
 /** Re-cut the take on screen with the current footage and settings, once there's one to re-cut. */
@@ -236,6 +283,12 @@ function footageChanged() {
   if (!d) return
   if (!d.edited && !d.starred) recut()
   else toast('Your footage changed. This take is as you left it.', 'info', { label: 'Cut a new take', run: recut })
+}
+
+/** Know the footage better now: the same take again, with better picks. A take you've worked on or kept stays as it is. */
+function refine() {
+  const d = activeDraft()
+  if (d && !d.edited && !d.starred && getState().song?.analysis && readyClips().length) makeEdit({ recut: true, seed: d.plan.seed })
 }
 
 let settling: ReturnType<typeof setTimeout> | undefined
@@ -255,7 +308,7 @@ export function setShare(id: string, share: number | undefined) {
 function maybeAutoEdit() {
   const s = getState()
   if (s.drafts.length || s.song?.status !== 'ready') return
-  if (s.clips.some((c) => c.status === 'queued' || c.status === 'analyzing')) return
+  if (s.clips.some((c) => !c.analysis && c.status !== 'error')) return
   if (!readyClips().length) return
   makeEdit()
 }
@@ -304,9 +357,10 @@ export function facesFound() {
 /**
  * Make a new draft. A remix keeps the active draft's locked shots and rolls a new seed. `recut`
  * (used when you change the style, length or order) replaces the active draft instead, unless
- * you've edited or starred it, so drafts only pile up when you mean them to.
+ * you've edited or starred it, so drafts only pile up when you mean them to. A `seed` makes the same
+ * choices again where the footage allows.
  */
-export function makeEdit(opts: { remix?: boolean; recut?: boolean } = {}) {
+export function makeEdit(opts: { remix?: boolean; recut?: boolean; seed?: number } = {}) {
   const s = getState()
   const analysis = s.song?.analysis
   const clips = readyClips()
@@ -326,7 +380,7 @@ export function makeEdit(opts: { remix?: boolean; recut?: boolean } = {}) {
     collage: s.settings.collage === 'style' ? undefined : s.settings.collage,
     mix: s.settings.mix,
     variety: s.settings.variety,
-    seed: newSeed(),
+    seed: opts.seed ?? newSeed(),
     window: s.windowOverride ?? undefined,
     locked: opts.remix && current && current.style === style ? current.plan.shots.filter((x) => x.locked) : undefined,
   })

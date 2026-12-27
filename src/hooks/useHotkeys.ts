@@ -30,7 +30,7 @@ export function useHotkeys(cycleTheme: () => void) {
         e.preventDefault()
         playhead.toggle()
       } else if (e.key === 'r' || e.key === 'R') {
-        if (s.song?.analysis && s.clips.some((c) => c.status === 'ready')) makeEdit({ remix: s.drafts.length > 0 })
+        if (s.song?.analysis && s.clips.some((c) => c.analysis)) makeEdit({ remix: s.drafts.length > 0 })
       } else if (e.key === 'e' || e.key === 'E') {
         if (d) setState({ exportOpen: true })
       } else if (e.key === 'd' || e.key === 'D') {

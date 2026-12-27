@@ -3,9 +3,19 @@
 // clip, and grab poster frames. Long clips are scouted first and only watched where it's worth it (see
 // scout.ts). Runs in a worker.
 
-import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, EncodedPacketSink, Input, type InputVideoTrack } from 'mediabunny'
+import {
+  ALL_FORMATS,
+  AudioSampleSink,
+  BlobSource,
+  CanvasSink,
+  EncodedPacketSink,
+  Input,
+  VideoSampleSink,
+  type InputVideoTrack,
+} from 'mediabunny'
 import { pacer } from '../../workers/turns'
 import type { ClipAnalysis } from '../types'
+import { LumaReader } from './luma'
 import {
   brightness,
   detectCuts,
@@ -18,11 +28,12 @@ import {
   toGray,
   type Gray,
 } from './metrics'
-import { chooseRanges, scout, SCOUT_FROM, type Scouted } from './scout'
+import { bytesPerSecond, chooseRanges, likelyCuts, scout, SCOUT_FROM, type FrameSize, type Scouted } from './scout'
 import { rangeSeconds, type Range } from './watched'
 
 export interface ClipResult {
   analysis: ClipAnalysis
+  /** Poster frames, or none when the ones from the first glance will do. */
   thumbs: Blob[]
 }
 
@@ -33,20 +44,9 @@ const STEP = 0.2
 const LANES = 3
 const LANE_MIN = 20
 const THUMB_COUNT = 4
-
-// Frames from the decoder are copied into one small canvas made for frequent reads.
-let scratch: OffscreenCanvas | null = null
-let scratchCtx: OffscreenCanvasRenderingContext2D | null = null
-
-function readGray(canvas: OffscreenCanvas | HTMLCanvasElement): Gray {
-  if (!scratch || scratch.width !== canvas.width || scratch.height !== canvas.height) {
-    scratch = new OffscreenCanvas(canvas.width, canvas.height)
-    scratchCtx = scratch.getContext('2d', { willReadFrequently: true })!
-  }
-  scratchCtx!.drawImage(canvas, 0, 0)
-  const img = scratchCtx!.getImageData(0, 0, canvas.width, canvas.height)
-  return toGray(img.data, canvas.width, canvas.height)
-}
+const THUMB_WIDTH = 320
+/** Frames looked at in a first glance. */
+const GLANCES = 12
 
 async function toBlob(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<Blob> {
   if ('convertToBlob' in canvas) return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
@@ -57,9 +57,9 @@ export async function analyzeImage(file: Blob): Promise<ClipResult> {
   const bmp = await createImageBitmap(file)
   const w = SAMPLE_WIDTH
   const h = Math.max(2, Math.round((bmp.height / bmp.width) * w))
-  const small = new OffscreenCanvas(w, h)
-  small.getContext('2d')!.drawImage(bmp, 0, 0, w, h)
-  const g = readGray(small)
+  const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(bmp, 0, 0, w, h)
+  const g = toGray(ctx.getImageData(0, 0, w, h).data, w, h)
   const thumbW = 320
   const thumb = new OffscreenCanvas(thumbW, Math.round((bmp.height / bmp.width) * thumbW))
   thumb.getContext('2d')!.drawImage(bmp, 0, 0, thumb.width, thumb.height)
@@ -124,16 +124,12 @@ async function loudnessSeries(input: Input, times: number[], dt: number, onProgr
   return db.map((d) => Math.min(1, Math.max(0, (d - (top - 36)) / 36)))
 }
 
-/** Bytes the picture takes in each second, read from the file's index: nothing is decoded. */
-async function pictureBytes(track: InputVideoTrack, duration: number): Promise<number[]> {
-  const bytes = new Array<number>(Math.ceil(duration)).fill(0)
-  for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
-    // Keyframes hold the whole picture, however little is going on.
-    if (packet.type === 'key') continue
-    const second = Math.min(bytes.length - 1, Math.max(0, Math.floor(packet.timestamp)))
-    bytes[second] += packet.byteLength
-  }
-  return bytes
+/** Every stored frame's time and size, read from the file's index: nothing is decoded. */
+async function frameSizes(track: InputVideoTrack): Promise<FrameSize[]> {
+  const out: FrameSize[] = []
+  for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true }))
+    out.push({ time: Math.max(0, packet.timestamp), bytes: packet.byteLength, key: packet.type === 'key' })
+  return out.sort((a, b) => a.time - b.time)
 }
 
 /** Fold a series into one mean per second. */
@@ -222,15 +218,17 @@ async function watch(track: InputVideoTrack, height: number, times: number[], sp
       const first = starts.has(from) ? from : from - 1
       return Array.from({ length: to - first }, (_, k) => ({ i: first + k, warmUp: first + k < from }))
     })
-    const sink = new CanvasSink(track, { width: SAMPLE_WIDTH, height, fit: 'fill', poolSize: 2 })
+    const sink = new VideoSampleSink(track)
+    const reader = new LumaReader(SAMPLE_WIDTH, height)
     const rest = pacer()
     let prev: Gray | null = null
     let k = 0
-    for await (const wrapped of sink.canvasesAtTimestamps(looks.map((l) => times[l.i]))) {
+    for await (const sample of sink.samplesAtTimestamps(looks.map((l) => times[l.i]))) {
       const { i, warmUp } = looks[k++]
       const first = starts.has(i)
       if (first) prev = null
-      const gray = wrapped && readGray(wrapped.canvas)
+      const gray = sample && (await reader.read(sample))
+      sample?.close()
       if (!warmUp) {
         if (gray) out.set(i, gray, prev)
         else out.repeat(i, first)
@@ -268,21 +266,92 @@ const ROAR_WORTH = 0.25
 /** A skimmed second is only a guess, so it counts for less than one that was watched. */
 const GUESS = 0.6
 
-export async function analyzeVideo(file: Blob, onProgress: (fraction: number) => void): Promise<ClipResult> {
+/** Open a clip's picture and lay out the times to look at. */
+async function openVideo(input: Input) {
+  const track = await input.getPrimaryVideoTrack()
+  if (!track) throw new Error('This file has no video track.')
+  if (!(await track.canDecode())) throw new Error(`This browser can't decode ${track.codec ?? 'this'} video. Try an H.264 MP4.`)
+  const duration = await input.computeDuration()
+  const width = await track.getDisplayWidth()
+  const height = await track.getDisplayHeight()
+  const stats = await track.computePacketStats(120)
+  const fps = Math.round(stats.averagePacketRate) || 30
+  const times: number[] = []
+  for (let i = 0; i * STEP < duration - 0.02; i++) times.push(Math.round(i * STEP * 1000) / 1000)
+  if (!times.length) times.push(0)
+  return { track, duration, width, height, fps, times, sampleH: Math.max(2, Math.round((height / width) * SAMPLE_WIDTH)) }
+}
+
+/**
+ * A first idea of a clip in a fraction of a second, good enough for a first cut: where it's busy and where
+ * its scenes change from the size of its frames, and how it looks from a few that can be decoded on their
+ * own. analyzeVideo watches it properly.
+ */
+export async function glanceAtVideo(file: Blob): Promise<ClipResult> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
-    const track = await input.getPrimaryVideoTrack()
-    if (!track) throw new Error('This file has no video track.')
-    if (!(await track.canDecode())) throw new Error(`This browser can't decode ${track.codec ?? 'this'} video. Try an H.264 MP4.`)
-    const duration = await input.computeDuration()
-    const width = await track.getDisplayWidth()
-    const height = await track.getDisplayHeight()
-    const stats = await track.computePacketStats(120)
-    const fps = Math.round(stats.averagePacketRate) || 30
+    const { track, duration, width, height, fps, times, sampleH } = await openVideo(input)
+    const frames = await frameSizes(track)
+    const survey = scout({ bytes: bytesPerSecond(frames, duration), loudness: [] })
+    const ranges = chooseRanges(survey, duration)
 
-    const times: number[] = []
-    for (let i = 0; i * STEP < duration - 0.02; i++) times.push(Math.round(i * STEP * 1000) / 1000)
-    if (!times.length) times.push(0)
+    const keys = frames.filter((f) => f.key)
+    const count = Math.min(GLANCES, keys.length)
+    const looks = Array.from({ length: count }, (_, k) => keys[Math.floor(((k + 0.5) * keys.length) / count)].time)
+    const posters = new Set(Array.from({ length: THUMB_COUNT }, (_, k) => Math.floor(((k + 0.5) * count) / THUMB_COUNT)))
+    const reader = new LumaReader(SAMPLE_WIDTH, sampleH)
+    const seen: { time: number; brightness: number; sharpness: number }[] = []
+    const thumbs: Blob[] = []
+    let k = 0
+    for await (const sample of new VideoSampleSink(track).samplesAtTimestamps(looks)) {
+      const i = k++
+      if (!sample) continue
+      const gray = await reader.read(sample)
+      seen.push({ time: looks[i], brightness: brightness(gray), sharpness: Math.min(1, sharpness(gray) / 0.08) })
+      if (posters.has(i)) {
+        const thumb = new OffscreenCanvas(THUMB_WIDTH, Math.round((height / width) * THUMB_WIDTH))
+        sample.draw(thumb.getContext('2d')!, 0, 0, thumb.width, thumb.height)
+        thumbs.push(await toBlob(thumb))
+      }
+      sample.close()
+    }
+
+    const second = (t: number) => Math.min(survey.score.length - 1, Math.floor(t))
+    let near = 0
+    const nearest = times.map((t) => {
+      while (near < seen.length - 1 && Math.abs(seen[near + 1].time - t) <= Math.abs(seen[near].time - t)) near++
+      return seen[near] ?? { brightness: 0.5, sharpness: 0.5 }
+    })
+    const flat = (value: number) => times.map(() => value)
+    return {
+      analysis: {
+        duration,
+        width,
+        height,
+        fps,
+        times,
+        motion: times.map((t) => GUESS * survey.activity[second(t)]),
+        brightness: nearest.map((n) => n.brightness),
+        sharpness: nearest.map((n) => n.sharpness),
+        loudness: flat(0),
+        focusX: flat(0.5),
+        focusY: flat(0.5),
+        interest: times.map((t) => GUESS * survey.score[second(t)]),
+        cuts: likelyCuts(frames),
+        ...(rangeSeconds(ranges) < duration ? { watched: ranges } : {}),
+      },
+      thumbs,
+    }
+  } finally {
+    input.dispose()
+  }
+}
+
+/** Watch a clip properly. Poster frames are only made anew when asked for, or when a long clip's best moments are now known. */
+export async function analyzeVideo(file: Blob, wantPosters: boolean, onProgress: (fraction: number) => void): Promise<ClipResult> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
+  try {
+    const { track, duration, width, height, fps, times, sampleH } = await openVideo(input)
 
     // Sound is read alongside the picture, except in a long clip, where it says which picture to read.
     const long = duration > SCOUT_FROM
@@ -291,14 +360,13 @@ export async function analyzeVideo(file: Blob, onProgress: (fraction: number) =>
     let survey: Scouted | null = null
     let ranges: Range[] = [[0, duration]]
     if (long) {
-      const [bytes, loudness] = await Promise.all([pictureBytes(track, duration), listening])
+      const [bytes, loudness] = await Promise.all([frameSizes(track).then((f) => bytesPerSecond(f, duration)), listening])
       survey = scout({ bytes, loudness: perSecond(loudness, STEP, bytes.length) })
       ranges = chooseRanges(survey, duration)
     }
     const spans = ranges.map(([start, end]) => ({ from: Math.ceil(start / STEP), to: Math.min(times.length, Math.ceil(end / STEP)) }))
     if (!long) spans[0].to = times.length
 
-    const sampleH = Math.max(2, Math.round((height / width) * SAMPLE_WIDTH))
     const raw = await watch(track, sampleH, times, spans, (f) => onProgress(scouting + (0.8 - scouting) * f))
 
     const cutIdx = cutsIn(raw.signatures, spans)
@@ -347,8 +415,8 @@ export async function analyzeVideo(file: Blob, onProgress: (fraction: number) =>
 
     onProgress(0.9)
     const thumbs: Blob[] = []
-    const thumbSink = new CanvasSink(track, { width: 320, height: Math.round((height / width) * 320), fit: 'fill' })
-    const posters = posterTimes(duration, times, interest, survey && seen)
+    const thumbSink = new CanvasSink(track, { width: THUMB_WIDTH, height: Math.round((height / width) * THUMB_WIDTH), fit: 'fill' })
+    const posters = wantPosters || long ? posterTimes(duration, times, interest, survey && seen) : []
     for await (const wrapped of thumbSink.canvasesAtTimestamps(posters)) if (wrapped) thumbs.push(await toBlob(wrapped.canvas))
 
     onProgress(1)

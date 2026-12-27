@@ -14,10 +14,57 @@ import { rangeSeconds, type Range } from './watched'
 /** Clips longer than this, in seconds, are scouted first; shorter ones are watched whole. */
 export const SCOUT_FROM = 6 * 60
 
+/** A stored frame, as listed in the file's index. */
+export interface FrameSize {
+  /** Seconds into the clip. */
+  time: number
+  bytes: number
+  /** Whether it can be decoded on its own. */
+  key: boolean
+}
+
+/** Bytes the moving picture takes in each second. Keyframes hold the whole picture, however little is going on. */
+export function bytesPerSecond(frames: FrameSize[], duration: number): number[] {
+  const bytes = new Array<number>(Math.max(1, Math.ceil(duration))).fill(0)
+  for (const f of frames) if (!f.key) bytes[Math.min(bytes.length - 1, Math.floor(f.time))] += f.bytes
+  return bytes
+}
+
+/** A frame that builds on the one before is this many times the biggest of its neighbours when it has to start over. */
+const CUT_JUMP = 2.4
+/** …and at least this share of a whole picture. */
+const CUT_SHARE = 0.4
+/** Keyframes come at a steady beat; one this much early was put there for a new scene. */
+const EARLY_KEY = 0.9
+
+/** Where the scene probably changes, in seconds, going by frame sizes alone. Misses some; watching the clip finds the rest. */
+export function likelyCuts(frames: FrameSize[]): number[] {
+  const keys = frames.filter((f) => f.key)
+  if (!keys.length) return []
+  const whole = median(keys.map((f) => f.bytes))
+  const beat = Math.max(0, ...keys.slice(1).map((f, i) => f.time - keys[i].time))
+  let lastKey = keys[0].time
+  return frames.flatMap((f, i) => {
+    if (!i) return []
+    if (f.key) {
+      const early = f.time - lastKey < beat * EARLY_KEY
+      lastKey = f.time
+      return early ? [f.time] : []
+    }
+    if (f.bytes < whole * CUT_SHARE) return []
+    const around = frames.slice(Math.max(0, i - 8), i + 9).filter((n) => n !== f && !n.key)
+    return f.bytes > CUT_JUMP * Math.max(1, ...around.map((n) => n.bytes)) ? [f.time] : []
+  })
+}
+
+function median(xs: number[]): number {
+  return [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0
+}
+
 export interface Survey {
   /** Bytes the picture took in each second, without the keyframes. */
   bytes: number[]
-  /** Loudness of each second, 0–1. All zero when there's no sound. */
+  /** Loudness of each second, 0–1. Zero, or missing, where there's no sound. */
   loudness: number[]
 }
 
@@ -68,7 +115,8 @@ function usualLevel(xs: number[]): number[] {
   })
 }
 
-export function scout({ bytes, loudness }: Survey): Scouted {
+export function scout({ bytes, loudness: heardAt }: Survey): Scouted {
+  const loudness = bytes.map((_, i) => heardAt[i] ?? 0)
   // Bytes grow with how much changes on a curve, and one busy second shouldn't flatten the rest.
   const activity = percentileNormalize(smoothSeries(bytes.map(Math.sqrt), 1))
   const usual = usualLevel(loudness)

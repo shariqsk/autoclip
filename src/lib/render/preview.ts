@@ -9,7 +9,7 @@ import { frameNeedsPerson, shotsNeedPerson } from '../fx/levels'
 import { frameAt, layerAt, shotIndexAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
 import { Compositor, holdsPerson, type LayerInput, type Look } from './compositor'
-import { Decks, SLOWEST, type Cue } from './decks'
+import { Decks, SLOWEST, type Cue, type NextCue } from './decks'
 import { focusAt, motionAt, layerZoom, pictureArea } from './framing'
 
 export interface PreviewClip {
@@ -265,7 +265,9 @@ export class PreviewEngine {
   }
 
   private cue(clip: PreviewClip, layer: Layer): Cue {
-    return { shotId: layer.shot.id, clipId: clip.id, url: clip.url, at: layer.srcTime + (clip.offset ?? 0) }
+    const offset = clip.offset ?? 0
+    const { id, scene } = layer.shot
+    return { shotId: id, clipId: clip.id, url: clip.url, at: layer.srcTime + offset, from: scene && scene[0] + offset }
   }
 
   /** Put the shots on screen and the ones coming up on the video players. */
@@ -279,7 +281,7 @@ export class PreviewEngine {
       return [this.cue(clip, layer)]
     }
     const showing = onScreen.flatMap((layer) => (layer ? add(layer) : []))
-    const coming: Cue[] = []
+    const coming: NextCue[] = []
     // Ahead of play too, so it starts without a wait, but not while someone is dragging through the edit.
     if (this.playing || this.settled) {
       const now = shotIndexAt(shots, t)
@@ -289,11 +291,19 @@ export class PreviewEngine {
         const shot = shots[i % shots.length]
         // Its first frame on screen: a transition starts before the cut.
         const early = i % shots.length ? shot.transition.duration / 2 : 0
-        coming.push(...add(layerAt(shot, shot.start - early, this.durations[shot.clipId])))
+        const layer = layerAt(shot, shot.start - early, this.durations[shot.clipId])
+        const wait = shot.start - early - t + (i >= shots.length ? this.duration : 0)
+        coming.push(
+          ...add(layer).map((cue) => ({
+            ...cue,
+            rate: speedAt(shot.speed, 0),
+            wait,
+          })),
+        )
       }
     }
     this.decks.assign(showing, coming)
-    for (const cue of coming) this.decks.hold(cue, 0.05)
+    for (const cue of coming) this.decks.prepare(this.playing ? cue : { ...cue, wait: Infinity })
   }
 
   private tick = (now = performance.now()) => {

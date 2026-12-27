@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { catchUpRate, Decks, type Cue } from './decks'
+import { catchUpRate, Decks, type Cue, type NextCue } from './decks'
 
 /** A <video> that takes until `arrive()` to reach the frame it was sent to. */
 class FakeVideo {
@@ -22,14 +22,14 @@ class FakeVideo {
   addEventListener(type: string, run: unknown) {
     this.listeners[type] = run as () => void
   }
-  private onFrame: (() => void) | null = null
-  requestVideoFrameCallback(run: () => void) {
+  private onFrame: ((now: number, frame: { mediaTime: number }) => void) | null = null
+  requestVideoFrameCallback(run: (now: number, frame: { mediaTime: number }) => void) {
     this.onFrame = run
     return 1
   }
   /** Show the next picture. */
-  show() {
-    this.onFrame?.()
+  show(mediaTime = this.position) {
+    this.onFrame?.(0, { mediaTime })
   }
   arrive() {
     this.seeking = false
@@ -58,20 +58,62 @@ function setup() {
 
 const cue = (shot: number, at: number, clip = 'one'): Cue => ({ shotId: `s${shot}`, clipId: clip, url: `blob:${clip}`, at })
 
+const next = (shot: number, at: number, patch: Partial<NextCue> = {}): NextCue => ({
+  ...cue(shot, at),
+  from: 0,
+  rate: 1,
+  wait: 2,
+  ...patch,
+})
+
 describe('decks', () => {
-  it('has the next shots waiting on their first frame while one plays', () => {
+  it('has the next shots waiting just before their first frame while one plays', () => {
     const { decks, videos } = setup()
-    decks.assign([cue(1, 3)], [cue(2, 40), cue(3, 12)])
+    decks.assign([cue(1, 3)], [next(2, 40), next(3, 12)])
     // The one on screen comes first.
     expect(videos.map((v) => v.position)).toEqual([3])
     videos[0].arrive()
-    decks.assign([cue(1, 3)], [cue(2, 40), cue(3, 12)])
-    expect(videos.map((v) => v.position)).toEqual([3, 40, 12])
+    decks.assign([cue(1, 3)], [next(2, 40), next(3, 12, { from: 12 })])
+    expect(videos.map((v) => v.position)).toEqual([3, 39.82, 11.82])
     expect(decks.picture(cue(2, 40))).toBeNull()
     videos.forEach((v) => v.arrive())
     decks.roll(cue(1, 3), 1)
     expect(videos.map((v) => v.paused)).toEqual([false, true, true])
     expect(decks.picture(cue(2, 40))).toBe(videos[1])
+  })
+
+  it('has the next shot moving by the time it is on screen', () => {
+    const { decks, videos, wait } = setup()
+    const at = (left: number) => next(2, 40, { wait: left })
+    decks.assign([cue(1, 3)])
+    videos[0].arrive()
+    decks.assign([cue(1, 3)], [at(1)])
+    videos[1].arrive()
+    decks.prepare(at(1))
+    expect(videos[1].paused).toBe(true)
+    // A run-up of 0.18 s, and a little for the player's clock to get going.
+    decks.prepare(at(0.2))
+    expect(videos[1].paused).toBe(false)
+    wait(0.1)
+    videos[1].position = 39.86
+    videos[1].show()
+    decks.prepare(at(0.14))
+    expect(videos[1].playbackRate).toBe(1)
+    decks.assign([at(0)])
+    videos[1].position = 40
+    decks.roll(cue(2, 40), 1)
+    expect(videos[1].seeks).toEqual([39.82])
+  })
+
+  it('never shows the scene before while a shot runs up through it', () => {
+    const { decks, videos } = setup()
+    const shot = { ...cue(2, 40), from: 39.95 }
+    decks.assign([shot])
+    videos[0].arrive()
+    videos[0].show(39.9)
+    expect(decks.picture(shot)).toBeNull()
+    videos[0].show(39.95)
+    expect(decks.picture(shot)).toBe(videos[0])
   })
 
   it('numbers the pictures, so a repaint of the same one can be told from a new one', () => {
@@ -99,6 +141,9 @@ describe('decks', () => {
     const { decks, videos } = setup()
     decks.assign([cue(1, 5)])
     videos[0].arrive()
+    decks.roll(cue(1, 5), 1)
+    videos[0].position = 5.02
+    videos[0].show()
     decks.roll(cue(1, 5.2), 1)
     expect(videos[0].seeks).toEqual([5])
     expect(videos[0].playbackRate).toBeGreaterThan(1)
@@ -142,9 +187,9 @@ describe('catching up', () => {
     expect(catchUpRate(0.5, -0.02)).toBe(0.5)
   })
 
-  it('bends the speed by at most half, within what browsers can play', () => {
+  it('speeds up by at most half and drops back gently, within what browsers can play', () => {
     expect(catchUpRate(1, 0.39)).toBe(1.5)
-    expect(catchUpRate(1, -5)).toBe(0.5)
+    expect(catchUpRate(1, -5)).toBe(0.85)
     expect(catchUpRate(0.05, 0)).toBe(0.0625)
     expect(catchUpRate(14, 5)).toBe(16)
   })

@@ -2,6 +2,7 @@
 
 import type { CaptionLine, ContentMix, EditPlan, Hit, Shot, ShotFx, SongAnalysis, SpeedRamp, Transition, TransitionType } from '../types'
 import { assignFootage, type AssignableClip, type Assignment, type Flow } from './assign'
+import { longestTake } from './nature'
 import { getStyle, type StyleId, type StylePreset } from './presets'
 import { createRng, weightedPick, type Rng } from './rng'
 import { buildHits, buildSlots, type Slot } from './slots'
@@ -44,7 +45,7 @@ const NORMAL: SpeedRamp = { kind: 'constant', speed: 1 }
 
 /** One slow moment means something; a slow edit is just slow. By default only the drop gets one. */
 function speedFor(slot: Slot, style: StylePreset, beatPeriod: number, slowMotion: SlowMotion): SpeedRamp {
-  if (slowMotion === 'off') return NORMAL
+  if (slowMotion === 'off' || slot.take) return NORMAL
   if (slowMotion === 'drop') return slot.role === 'hero' ? style.hero.speed : NORMAL
   const own = moodSpeed(slot)
   if (own) return own
@@ -117,7 +118,7 @@ export function makePlan(song: SongAnalysis, clips: AssignableClip[], opts: Plan
   const beatPeriod = 60 / Math.max(40, song.bpm)
 
   const story = opts.story === 'auto' ? pickStory(song, window, clips) : (opts.story ?? 'classic')
-  const slots = tellStory(buildSlots(song, window, style, rng, { hitCuts: opts.hitCuts, pace: opts.pace }), story)
+  const slots = tellStory(buildSlots(song, window, style, rng, { hitCuts: opts.hitCuts, pace: opts.pace }), story, longestTake(clips))
   const dropAt = slots.find((s) => s.role === 'hero')?.start ?? 0
   const speeds = slots.map((s) => speedFor(s, style, beatPeriod, opts.slowMotion ?? 'drop'))
 

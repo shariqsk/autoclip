@@ -39,6 +39,10 @@ export interface Slot {
   hit?: boolean
   /** What the story wants here (see story.ts). */
   mood?: Mood
+  /** One unbroken take that runs right up to its moment, which lands at `accent`. */
+  take?: boolean
+  /** Shows the take's moment again, from another angle if there is one. */
+  replay?: boolean
   /** Human-readable "why this cut is here". */
   reason: string
 }

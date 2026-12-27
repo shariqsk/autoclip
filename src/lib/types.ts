@@ -53,7 +53,7 @@ export interface SongAnalysis {
 }
 
 /** What the edit is about (see lib/edit/story.ts). */
-export type StoryId = 'classic' | 'comeback' | 'downfall' | 'aura' | 'rise'
+export type StoryId = 'classic' | 'comeback' | 'downfall' | 'aura' | 'rise' | 'heart' | 'play'
 
 export type ClipKind = 'video' | 'image'
 

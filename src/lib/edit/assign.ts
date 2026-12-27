@@ -12,6 +12,7 @@
 import { CONTENT_KINDS } from '../content/classify'
 import type { ClipAnalysis, ClipKind, ContentKind, ContentMix, Mood, SpeedRamp } from '../types'
 import { MOODS, moodSeries, type FaceMoods } from './mood'
+import { dramaOf, momentStrength } from './nature'
 import { fitWatched, watchedRanges, watchedSeconds, withinRanges } from '../video/watched'
 import type { Rng } from './rng'
 import { footageShares, STILL } from './shares'
@@ -68,7 +69,8 @@ const STAR_WEIGHT: Record<SlotRole, number> = { hero: 2.6, tease: 1.4, intro: 1.
 
 // Which shot types suit each part of the arc, before your mix: b-roll to open, the big moment on the
 // drop, action through the build and after it, a celebration to close. Talking heads and text are
-// rarely what an edit wants, so they lean out unless you ask for more.
+// rarely what an edit wants, so they lean out unless you ask for more, or unless they're the footage:
+// in a film or a show, people talking is the main event.
 const CONTENT_FIT: Record<SlotRole, Partial<Record<ContentKind, number>>> = {
   intro: { broll: 0.7, celebrate: 0.1, finish: -0.2, talk: -0.4, text: -0.6 },
   tease: { finish: 0.6, action: 0.3, talk: -0.6, text: -0.8 },
@@ -78,17 +80,27 @@ const CONTENT_FIT: Record<SlotRole, Partial<Record<ContentKind, number>>> = {
   ride: { action: 0.4, broll: 0.2, talk: -0.3, text: -0.6 },
   outro: { celebrate: 0.8, broll: 0.4, talk: -0.2, text: -0.4 },
 }
+/** How much of what a part of the arc has against talking goes, in footage that's all about people. */
+const TALK_FORGIVEN = 0.9
 const MIX_WEIGHT = { none: -3, some: 0, more: 1 } as const
 
 // How much movement each part of the arc wants, and the order slots are filled in: the drop gets
 // first pick of everything, the cold open gets the next-best flash of action, and so on.
 const TARGET_MOTION: Record<SlotRole, number> = { tease: 0.95, intro: 0.22, build: 0.65, hero: 1, flurry: 0.85, ride: 0.55, outro: 0.3 }
+/** In footage about people nothing needs to move that much: even the drop is somebody's face. */
+const DRAMA_MOTION = 0.3
 const PRIORITY: Record<SlotRole, number> = { hero: 6, tease: 4, flurry: 3, build: 2, intro: 1.6, outro: 1.5, ride: 1 }
 
 /** How still or busy each mood wants the picture, and how much a moment that has the mood is worth. */
 const MOOD_MOTION: Record<Mood, number> = { low: 0.15, calm: 0.25, aura: 0.12, fight: 0.9, triumph: 0.5 }
 const MOOD_WORTH = 1.8
 const QUIET: Mood[] = ['low', 'calm', 'aura']
+
+/** What another angle of the take's moment is worth, soon after it in the footage, and how fast that wears off in seconds. */
+const REPLAY_WORTH = 1
+const REPLAYS_WITHIN = 20
+/** What showing the take's own moment again costs, when there may be another angle of it. */
+const SAME_ANGLE = 0.6
 
 /** How close on the timeline a moment may come back: a replay this soon looks like a glitch. */
 const REPLAY_GAP = 3
@@ -107,6 +119,8 @@ interface Indexed {
   clip: AssignableClip
   order: number
   dt: number
+  /** How strong each moment is (see nature.ts). */
+  strength: number[]
   prefix: {
     interest: Float64Array
     motion: Float64Array
@@ -136,11 +150,12 @@ function prefixSum(xs: number[]): Float64Array {
   return p
 }
 
-function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefined, moods: boolean): Indexed[] {
+function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefined, moods: boolean, drama: number): Indexed[] {
   const out = CONTENT_KINDS.filter((k) => mix?.[k] === 'none')
   return clips.map((clip, order) => {
     const a = clip.analysis
-    const mood = moods ? moodSeries(clip) : null
+    const strength = momentStrength(clip, drama)
+    const mood = moods ? moodSeries(clip, drama) : null
     const seen = a.watched && withinRanges(a.times, a.watched)
     const usable = a.times.map((_, i) => {
       if (seen && !seen[i]) return 0
@@ -151,9 +166,10 @@ function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefin
     return {
       clip,
       order,
+      strength,
       dt: a.times.length > 1 ? a.times[1] - a.times[0] : 1,
       prefix: {
-        interest: prefixSum(a.interest),
+        interest: prefixSum(strength),
         motion: prefixSum(a.motion),
         sharp: prefixSum(a.sharpness),
         bright: prefixSum(a.brightness),
@@ -165,7 +181,7 @@ function index(clips: AssignableClip[], cast: boolean, mix: ContentMix | undefin
           : null,
         mood: mood && (Object.fromEntries(MOODS.map((m) => [m, prefixSum(mood[m])])) as Record<Mood, Float64Array>),
         usable: prefixSum(usable),
-        story: prefixSum(a.watched ? usable.map((u, i) => u * (LULL + a.interest[i]) ** 2) : usable),
+        story: prefixSum(a.watched ? usable.map((u, i) => u * (LULL + strength[i]) ** 2) : usable),
       },
       from: 0,
       to: 1,
@@ -194,7 +210,7 @@ function progressAt(c: Indexed, t: number): number {
 
 /** The strongest the action gets between two times. */
 function peakIn(c: Indexed, from: number, to: number): number {
-  const xs = c.clip.analysis.interest
+  const xs = c.strength
   let peak = 0
   for (let i = Math.max(0, Math.ceil(from / c.dt)); i < xs.length && i * c.dt <= to; i++) peak = Math.max(peak, xs[i])
   return peak
@@ -241,11 +257,13 @@ export function assignFootage(
   const cast = wanted.some((c) => c.star?.some((v) => v > 0))
   // Once you've ruled shot types out, footage nobody has looked at is a weaker pick.
   const filtering = !!opts.mix && Object.values(opts.mix).includes('none') && wanted.some((c) => c.content)
+  const drama = dramaOf(wanted)
   const all = index(
     wanted,
     cast,
     opts.mix,
     slots.some((s) => s.mood),
+    drama,
   )
   const footage = (c: Indexed) => (c.clip.kind === 'image' ? STILL : c.prefix.usable[c.prefix.usable.length - 1] * c.dt)
   const need = slots.reduce((a, s, i) => a + sourceDuration(speeds[i], s.end - s.start), 0)
@@ -294,8 +312,9 @@ export function assignFootage(
 
   // The drop and the cold open pick first. After that a story is told in order; otherwise the
   // highest-stakes slots keep picking first.
-  const lead = (i: number) => slots[i].role === 'hero' || slots[i].role === 'tease'
-  const rank = (i: number) => (story && !lead(i) ? -i : PRIORITY[slots[i].role] + slots[i].energy)
+  const lead = (i: number) => slots[i].role === 'hero' || slots[i].role === 'tease' || !!slots[i].take
+  // Everything after a take answers to it, so it's chosen before even the drop.
+  const rank = (i: number) => (slots[i].take ? Infinity : story && !lead(i) ? -i : PRIORITY[slots[i].role] + slots[i].energy)
   const open = slots.map((_, i) => i).filter((i) => !result[i])
   open.sort((a, b) => rank(b) - rank(a))
 
@@ -306,18 +325,23 @@ export function assignFootage(
   }
   // Where the story has got to: the clip, and the second of it, the last shot ended on.
   let cursor = { order: -1, end: 0, scene: -1 }
+  // The take the replays show again: its slot, and where it is in its source.
+  let play: { slot: number; source: string; end: number } | null = null
 
   for (const si of open) {
     const slot = slots[si]
     const dur = slot.end - slot.start
-    const target = slot.mood ? MOOD_MOTION[slot.mood] : slot.hit ? 0.75 : TARGET_MOTION[slot.role]
+    // A take is an opening by its place, but it's chosen for the action it builds to.
+    const part: SlotRole = slot.take ? 'build' : slot.role
+    const lively = slot.hit ? 0.75 : TARGET_MOTION[part]
+    const target = slot.mood ? MOOD_MOTION[slot.mood] : lively + drama * (Math.min(lively, DRAMA_MOTION) - lively)
     const quiet = !!slot.mood && QUIET.includes(slot.mood)
     const neighbours = [result[si - 1], result[si + 1]]
     const neighbourClips = neighbours.map((n) => n?.clipId)
     const neighbourScenes = neighbours.map(sceneKey)
     // A shot cut on a hit wants something happening the moment it starts.
-    const action = !quiet && (slot.role === 'hero' || slot.role === 'tease' || slot.role === 'flurry' || !!slot.hit)
-    const calm = quiet || ((slot.role === 'intro' || slot.role === 'outro') && !slot.hit && slot.mood !== 'fight')
+    const action = !quiet && (slot.role === 'hero' || slot.role === 'tease' || slot.role === 'flurry' || !!slot.hit || !!slot.take)
+    const calm = quiet || ((slot.role === 'intro' || slot.role === 'outro') && !slot.hit && !slot.take && slot.mood !== 'fight')
     const walk = story && !lead(si)
     // Where in the edit this slot sits, and how much of it the slot covers.
     const here = total > 0 ? (slot.start + slot.end) / 2 / total : 0
@@ -366,7 +390,8 @@ export function assignFootage(
       const shown = usedOf(c)
       const offset = c.clip.offset ?? 0
       const sceneKeys = [0, ...a.cuts].map((_, k) => `${c.clip.id}#${k}`)
-      const weights = CONTENT_KINDS.map((k) => (CONTENT_FIT[slot.role][k] ?? 0) + (opts.mix ? MIX_WEIGHT[opts.mix[k]] : 0))
+      const fit = (k: ContentKind) => (CONTENT_FIT[part][k] ?? 0) * (k === 'talk' ? 1 - TALK_FORGIVEN * drama : 1)
+      const weights = CONTENT_KINDS.map((k) => fit(k) + (opts.mix ? MIX_WEIGHT[opts.mix[k]] : 0))
       // The cuts either side of `s`, moved along with it: scanning them all each time adds up.
       let scene = 0
       let next = 0
@@ -393,15 +418,16 @@ export function assignFootage(
             score += 0.32 * (1 - Math.abs(motion - target)) + 0.3 * sharp + 0.12 * interest
           } else {
             score += 0.4 * interest + 0.2 * (1 - Math.abs(motion - target)) + 0.1 * sharp + (action ? 0.6 : 0.2) * hitInterest
-            if (slot.role === 'hero' || slot.role === 'tease') score += 0.9 * impact
+            if (slot.take) score += hitInterest
+            if (slot.role === 'hero' || slot.role === 'tease' || slot.take) score += 0.9 * impact
             // A shot that stops just before the action peaks is a setup with no payoff.
             const sceneEnd = Math.min(a.cuts[next] ?? to, to)
             score -= 3 * Math.max(0, peakIn(c, e, Math.min(e + PAYOFF, sceneEnd)) - peakIn(c, s, e))
           }
 
           // Your cast: stars pull the shot their way (hardest on the drop), people you cut push it away.
-          if (c.prefix.star) score += STAR_WEIGHT[slot.role] * meanOver(c.prefix.star, c.dt, s, e)
-          else if (cast) score -= 0.25 * STAR_WEIGHT[slot.role]
+          if (c.prefix.star) score += STAR_WEIGHT[part] * meanOver(c.prefix.star, c.dt, s, e)
+          else if (cast) score -= 0.25 * STAR_WEIGHT[part]
           if (c.prefix.avoid) score -= 1.4 * meanOver(c.prefix.avoid, c.dt, s, e)
           // What kind of shot it is: what this part of the arc wants, and how much of it you asked for.
           if (c.prefix.content) {
@@ -422,9 +448,18 @@ export function assignFootage(
           let overlap = 0
           let soon = false
           for (const [u0, u1, j] of shown) {
+            // The drop may show the moment the take ended on again: that's what a replay is.
+            if (slot.replay && slot.role === 'hero' && j === play?.slot) {
+              if (Math.min(e, u1 - offset) > Math.max(s, u0 - offset)) score -= SAME_ANGLE
+              continue
+            }
             const o = Math.max(0, Math.min(e, u1 - offset) - Math.max(s, u0 - offset)) / srcDur
             overlap = Math.max(overlap, o)
             if ((o > 0 || Math.abs(s + offset - u0) < 0.8) && Math.abs(si - j) <= REPLAY_GAP) soon = true
+          }
+          if (slot.replay && play && play.source === (c.clip.source ?? c.clip.id)) {
+            const later = s + offset - play.end
+            if (later >= 0) score += REPLAY_WORTH * Math.exp(-later / REPLAYS_WITHIN)
           }
           score -= (overlap > 0 ? 4 + overlap : 0) + (soon ? 4 : 0) + misplaced(c, s, srcDur)
           score += rng() * 0.12 * opts.variety
@@ -442,6 +477,11 @@ export function assignFootage(
     // Nothing much moving: slowing it down would only make it drag.
     if (!fixed.has(si) && slows(best.speed) && dull(best.clip, best.srcStart, dur)) best.speed = { kind: 'constant', speed: 1 }
     take(si, best.clip, { clipId: best.clip.clip.id, srcStart: best.srcStart, speed: best.speed })
+    if (slot.take) {
+      const { clip } = best.clip
+      const start = best.srcStart + (clip.offset ?? 0)
+      play = { slot: si, source: clip.source ?? clip.id, end: start + sourceDuration(best.speed, dur) }
+    }
     if (walk) {
       const end = best.srcStart + sourceDuration(best.speed, dur)
       cursor = { order: best.clip.order, end, scene: sceneOf(best.clip.clip.analysis.cuts, best.srcStart) }
@@ -460,11 +500,11 @@ export function assignFootage(
 export function inStoryOrder(
   result: (Assignment | null)[],
   slots: Slot[],
-  pool: { clip: AssignableClip }[],
+  pool: { clip: AssignableClip; strength?: number[] }[],
   fixed: Map<number, Assignment>,
 ): (Assignment | null)[] {
   const out = [...result]
-  for (const { clip } of pool) {
+  for (const { clip, strength = clip.analysis.interest } of pool) {
     if (clip.kind === 'image') continue
     const a = clip.analysis
     const idx = out
@@ -491,7 +531,7 @@ export function inStoryOrder(
       const cut = a.cuts.find((x) => x > s + 0.04 && x < s + need - 0.04)
       if (cut !== undefined) s = cut - s < need / 2 && cut + 0.02 + need <= a.duration - 0.04 ? cut + 0.02 : cut - 0.02 - need
       // A moment picked for a longer shot can end up cut off just before the action: slide on to it.
-      const landing = s + slideToPayoff(a, s, need)
+      const landing = s + slideToPayoff(a.times, strength, s, need)
       if (landing + need <= a.duration - 0.04 && !crosses(landing, need)) s = landing
       if (s < 0 || crosses(s, need)) ok = false
       else {
@@ -509,7 +549,7 @@ export function inStoryOrder(
 }
 
 /** How far to move a shot that would stop just short of a peak, so the peak lands inside it. */
-function slideToPayoff({ times, interest }: ClipAnalysis, from: number, length: number): number {
+function slideToPayoff(times: number[], interest: number[], from: number, length: number): number {
   const to = from + length
   let inside = 0
   let ahead = -1

@@ -25,7 +25,8 @@ export interface MoodInput {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 
-export function moodSeries({ analysis: a, faces, content }: MoodInput): Record<Mood, number[]> {
+/** `drama` (see nature.ts): where people talking is the footage, a shot of it isn't an interview to skip. */
+export function moodSeries({ analysis: a, faces, content }: MoodInput, drama = 0): Record<Mood, number[]> {
   const loud = percentileNormalize(a.loudness)
   const out = Object.fromEntries(MOODS.map((m) => [m, [] as number[]])) as Record<Mood, number[]>
   a.times.forEach((_, i) => {
@@ -36,7 +37,7 @@ export function moodSeries({ analysis: a, faces, content }: MoodInput): Record<M
       ? { size: faces.size[i], sad: faces.sad[i], happy: faces.happy[i], steely: faces.steely[i] }
       : { size: 0, sad: 0, happy: 0, steely: 0 }
     const is = (kind: ContentKind) => content?.[kind][i] ?? 0
-    const words = is('text') + 0.6 * is('talk')
+    const words = is('text') + 0.6 * (1 - drama) * is('talk')
     out.low.push(clamp01(0.35 * still + 0.2 * dark + 0.1 * (1 - loud[i]) + 0.8 * sad - 0.8 * happy - 0.6 * is('celebrate') - words))
     out.calm.push(clamp01(0.5 * still + 0.2 * a.sharpness[i] + 0.4 * is('broll') - 0.3 * sad - words))
     // A pose: crisp, near still, somebody filling the frame and giving nothing away.

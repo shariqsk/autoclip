@@ -4,6 +4,7 @@
 
 import type { Mood, ShotFx, SongAnalysis, SpeedRamp, StoryId } from '../types'
 import type { AssignableClip } from './assign'
+import { dramaOf } from './nature'
 import type { Slot } from './slots'
 import type { SongWindow } from './window'
 
@@ -39,8 +40,8 @@ export const STORIES: Story[] = [
   {
     id: 'aura',
     name: 'Aura',
-    note: 'Still, cold stares cut against bursts of fighting',
-    beats: ['The stare', 'The pose', 'Fight, pose, fight'],
+    note: 'Still, cold stares cut against bursts of action',
+    beats: ['The stare', 'The pose', 'Action, pose, action'],
   },
   {
     id: 'rise',
@@ -48,12 +49,26 @@ export const STORIES: Story[] = [
     note: 'From nothing to the top, colour coming in on the way',
     beats: ['The work', 'The breakthrough', 'The top'],
   },
+  {
+    id: 'heart',
+    name: 'Slow burn',
+    note: 'Looks held a little too long, until it all comes out',
+    beats: ['Unspoken', 'It lands', 'Let it breathe'],
+  },
+  {
+    id: 'play',
+    name: 'One play',
+    note: 'The whole play in one take, then every angle of it',
+    beats: ['No cuts', 'The moment', 'The replays'],
+  },
 ]
 
 export const getStory = (id: StoryId) => STORIES.find((s) => s.id === id) ?? STORIES[0]
 
 /** The shortest a posed or beaten shot is held after the drop, in seconds: less and it isn't a pose. */
 const HOLD = 1.1
+/** A slow burn holds everything at least this long. */
+const LINGER = 1.6
 /** After the drop, one posed shot for this many cuts of action. */
 const POSE_EVERY = 4
 
@@ -79,19 +94,56 @@ function moodOf(story: StoryId, slot: Slot, afterDrop: boolean, nth: number): Mo
       if (slot.role === 'outro') return 'triumph'
       if (slot.role === 'ride') return afterDrop ? 'aura' : 'calm'
       return slot.role === 'intro' || (slot.role === 'build' && !rising) ? 'calm' : 'fight'
+    case 'heart':
+      // The drop takes the strongest feeling in the footage, whichever it is.
+      if (slot.role === 'hero') return undefined
+      if (!afterDrop) return nth % 2 ? 'low' : 'aura'
+      return nth % 3 === 2 ? 'calm' : 'triumph'
+    case 'play':
+      return undefined
   }
 }
 
+/** The longest and shortest a single take can run into the drop, in seconds, and how soon before it the moment comes. */
+const TAKE = { longest: 10, shortest: 1.5, lands: 0.4 }
+
+/** The whole play in one shot: every cut before the drop goes, back to where the footage has a take long enough. */
+function onePlay(slots: Slot[], longestTake: number): Slot[] {
+  const hero = slots.findIndex((s) => s.role === 'hero')
+  if (hero < 1) return slots
+  const drop = slots[hero].start
+  let from = hero
+  while (from > 0 && drop - slots[from - 1].start <= Math.min(TAKE.longest, longestTake - 0.2)) from--
+  if (from === hero || drop - slots[from].start < TAKE.shortest) return slots
+  const { start } = slots[from]
+  const take: Slot = {
+    ...slots[from],
+    role: 'intro',
+    end: drop,
+    accent: drop - start - TAKE.lands,
+    take: true,
+    hit: undefined,
+    buildProgress: undefined,
+    reason: 'The whole play, without a cut',
+  }
+  const after = slots
+    .slice(hero)
+    .map((s) => (s.role === 'hero' || s.role === 'flurry' ? { ...s, replay: true, reason: `The replay. ${s.reason}` } : s))
+  return [...slots.slice(0, from), take, ...after]
+}
+
 /** Give every slot its mood, and hold the ones that need time by running them over the cuts after. */
-export function tellStory(slots: Slot[], story: StoryId): Slot[] {
+export function tellStory(slots: Slot[], story: StoryId, longestTake = Infinity): Slot[] {
   if (story === 'classic') return slots
+  if (story === 'play') return onePlay(slots, longestTake)
   const out: Slot[] = []
   let afterDrop = false
   let nth = 0
-  for (const slot of slots) {
+  for (const planned of slots) {
+    // A slow burn doesn't open on a flash of what's coming.
+    const slot: Slot = story === 'heart' && planned.role === 'tease' ? { ...planned, role: 'intro' } : planned
     const last = out[out.length - 1]
-    const held = last && (last.mood === 'aura' || last.mood === 'low') && (last.role === 'flurry' || last.role === 'ride')
-    if (held && last.role === slot.role && last.end - last.start < HOLD) {
+    if (last && last.role === slot.role && last.end - last.start < holdFor(story, last)) {
       last.end = slot.end
       last.energy = Math.max(last.energy, slot.energy)
       continue
@@ -106,11 +158,17 @@ export function tellStory(slots: Slot[], story: StoryId): Slot[] {
   return out
 }
 
+/** The shortest a slot may be before it runs on over the next cut, in seconds. */
+function holdFor(story: StoryId, { mood, role }: Slot): number {
+  if (story === 'heart') return LINGER
+  return (mood === 'aura' || mood === 'low') && (role === 'flurry' || role === 'ride') ? HOLD : 0
+}
+
 const REASONS: Record<Mood, string> = {
   low: 'A low point.',
   calm: 'A quiet moment.',
   aura: 'A held pose.',
-  fight: 'In the thick of it.',
+  fight: 'In full flow.',
   triumph: 'On top.',
 }
 
@@ -125,12 +183,13 @@ export function moodSpeed(slot: Slot): SpeedRamp | null {
 
 /** Dress a shot for its story: where the colour goes, and quieter cameras on quiet moments. */
 export function moodFx(fx: ShotFx, story: StoryId, slot: Slot, dropAt: number): ShotFx {
-  if (!slot.mood) return fx
-  const quiet = slot.mood === 'low' || slot.mood === 'calm' || slot.mood === 'aura'
+  if (!slot.mood && story !== 'heart') return fx
+  const quiet = story === 'heart' || slot.mood === 'low' || slot.mood === 'calm' || slot.mood === 'aura'
   const out: ShotFx = quiet ? { ...fx, pulse: fx.pulse * 0.4, shake: fx.shake * 0.2, rgb: 0, push: Math.max(fx.push, 0.06) } : { ...fx }
   const before = slot.start < dropAt - 0.01
   if (story === 'comeback') out.mono = before && slot.role !== 'tease' ? 0.95 : 0
   if (story === 'downfall') out.mono = before || slot.role === 'hero' ? 0 : 0.95
+  if (story === 'heart') Object.assign(out, { mono: 0, strobe: 0 })
   if (story === 'rise') out.mono = before ? Math.max(0, 1 - slot.start / Math.max(1, dropAt)) : 0
   return out
 }
@@ -156,6 +215,8 @@ export function pickStory(song: SongAnalysis, window: SongWindow, clips: Assigna
   const posed = secondsOf(usable, (c, i) => c.faces!.steely[i] > 0.6 && c.faces!.size[i] > 0.35 && c.analysis.motion[i] < 0.35)
   const action = secondsOf(clips, (c, i) => c.analysis.interest[i] > 0.6)
   const drop = song.drops.find((d) => d.time > window.start && d.time < window.end)?.time ?? window.start + length * 0.35
+  // Footage about people is told through them: cold and unreadable, or full of feeling.
+  if (dramaOf(clips) > 0.5) return posed > sad + happy ? 'aura' : 'heart'
   const level = (from: number, to: number) => {
     const part = song.envelope.slice(Math.floor(from / song.envelopeRate), Math.max(1, Math.ceil(to / song.envelopeRate)))
     return part.reduce((a, b) => a + b, 0) / Math.max(1, part.length)

@@ -29,7 +29,11 @@ export interface PreviewProject {
   audio: AudioBuffer | null
 }
 
-/** How many shots ahead are cued while playing. */
+/** Playing starts without the picture if it takes longer than this to find. */
+const LONGEST_START_MS = 1500
+/** How long after the last seek the next shots are cued. */
+const SETTLE_MS = 250
+/** How many shots ahead are cued. */
 const SHOTS_AHEAD = 3
 /** Drawing more often than about 60 times a second only heats up machines with faster screens. */
 const MIN_FRAME_MS = 12.5
@@ -68,6 +72,13 @@ export class PreviewEngine {
   private drawnAt = 0
   /** Where to go back to once the poster frame being taken has rendered. */
   private returnTo: number | null = null
+  /** Play was pressed, but it hasn't started yet. */
+  private starting = false
+  /** The picture for where the playhead is hasn't been found yet. */
+  private waiting = true
+  /** Whether the playhead has been left alone for a moment. */
+  private settled = true
+  private settling: ReturnType<typeof setTimeout> | undefined
   private captures: ((dataUrl: string) => void)[] = []
   playing = false
   loop = true
@@ -162,8 +173,14 @@ export class PreviewEngine {
   }
 
   async play() {
-    if (!this.project || this.playing) return
+    if (!this.project || this.playing || this.starting) return
+    this.starting = true
     if (this.ctx.state === 'suspended') await this.ctx.resume()
+    // The song doesn't run off ahead of a picture that's still being found.
+    const giveUp = performance.now() + LONGEST_START_MS
+    while (this.starting && this.waiting && performance.now() < giveUp) await new Promise(requestAnimationFrame)
+    if (!this.starting) return
+    this.starting = false
     if (this.returnTo !== null) this.offset = this.returnTo
     this.returnTo = null
     if (this.offset >= this.duration - 0.05) this.offset = 0
@@ -173,6 +190,7 @@ export class PreviewEngine {
   }
 
   pause() {
+    this.starting = false
     if (!this.playing) return
     this.offset = this.currentTime
     this.playing = false
@@ -183,7 +201,7 @@ export class PreviewEngine {
   }
 
   toggle() {
-    if (this.playing) this.pause()
+    if (this.playing || this.starting) this.pause()
     else void this.play()
   }
 
@@ -191,6 +209,13 @@ export class PreviewEngine {
     const clamped = Math.max(0, Math.min(this.duration, t))
     this.returnTo = null
     this.offset = clamped
+    this.waiting = true
+    this.settled = false
+    clearTimeout(this.settling)
+    this.settling = setTimeout(() => {
+      this.settled = true
+      this.dirty = true
+    }, SETTLE_MS)
     if (this.playing) {
       this.startedAt = this.ctx.currentTime
       this.startAudio(clamped)
@@ -241,20 +266,20 @@ export class PreviewEngine {
     return { shotId: layer.shot.id, clipId: clip.id, url: clip.url, at: layer.srcTime + (clip.offset ?? 0) }
   }
 
-  /** Put the shots on screen and, while playing, the ones coming up on the video players. */
+  /** Put the shots on screen and the ones coming up on the video players. */
   private cueShots(t: number, onScreen: (Layer | null)[]) {
     const { shots } = this.project!.plan
-    const cues = new Map<string, Cue>()
+    const cued = new Set<string>()
     const add = (layer: Layer) => {
       const clip = this.clips.get(layer.shot.clipId)
-      if (clip?.kind !== 'video' || cues.has(layer.shot.id)) return null
-      const cue = this.cue(clip, layer)
-      cues.set(layer.shot.id, cue)
-      return cue
+      if (clip?.kind !== 'video' || cued.has(layer.shot.id)) return []
+      cued.add(layer.shot.id)
+      return [this.cue(clip, layer)]
     }
-    for (const layer of onScreen) if (layer) add(layer)
+    const showing = onScreen.flatMap((layer) => (layer ? add(layer) : []))
     const coming: Cue[] = []
-    if (this.playing) {
+    // Ahead of play too, so it starts without a wait, but not while someone is dragging through the edit.
+    if (this.playing || this.settled) {
       const now = shotIndexAt(shots, t)
       for (let k = 1; k <= SHOTS_AHEAD; k++) {
         const i = now + k
@@ -262,11 +287,10 @@ export class PreviewEngine {
         const shot = shots[i % shots.length]
         // Its first frame on screen: a transition starts before the cut.
         const early = i % shots.length ? shot.transition.duration / 2 : 0
-        const cue = add(layerAt(shot, shot.start - early, this.durations[shot.clipId]))
-        if (cue) coming.push(cue)
+        coming.push(...add(layerAt(shot, shot.start - early, this.durations[shot.clipId])))
       }
     }
-    this.decks.assign([...cues.values()])
+    this.decks.assign(showing, coming)
     for (const cue of coming) this.decks.hold(cue, 0.05)
   }
 
@@ -301,6 +325,7 @@ export class PreviewEngine {
     const a = oneSided && from === 'pending' ? to : from
     const b = oneSided ? null : to
 
+    this.waiting = a === 'pending' || b === 'pending'
     if (a === 'pending' || b === 'pending') {
       this.onTime(t)
       return
@@ -385,7 +410,9 @@ export class PreviewEngine {
   }
 
   dispose() {
+    this.starting = false
     cancelAnimationFrame(this.raf)
+    clearTimeout(this.settling)
     this.source?.stop()
     this.decks.dispose()
     this.compositor.dispose()

@@ -52,7 +52,11 @@ const cue = (shot: number, at: number, clip = 'one'): Cue => ({ shotId: `s${shot
 describe('decks', () => {
   it('has the next shots waiting on their first frame while one plays', () => {
     const { decks, videos } = setup()
-    decks.assign([cue(1, 3), cue(2, 40), cue(3, 12)])
+    decks.assign([cue(1, 3)], [cue(2, 40), cue(3, 12)])
+    // The one on screen comes first.
+    expect(videos.map((v) => v.position)).toEqual([3])
+    videos[0].arrive()
+    decks.assign([cue(1, 3)], [cue(2, 40), cue(3, 12)])
     expect(videos.map((v) => v.position)).toEqual([3, 40, 12])
     expect(decks.picture(cue(2, 40))).toBeNull()
     videos.forEach((v) => v.arrive())

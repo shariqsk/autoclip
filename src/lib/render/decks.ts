@@ -64,12 +64,16 @@ export class Decks<V extends Player = HTMLVideoElement> {
     this.now = now
   }
 
-  /** Give every one of these shots a player, most urgent first, and send the new ones to their frame. */
-  assign(cues: Cue[]) {
-    const wanted = cues.slice(0, DECKS)
+  /**
+   * Give the shots on screen and the ones coming up a player each, soonest first, and send the new ones to
+   * their frame. The ones on screen have the decoder to themselves until they're showing.
+   */
+  assign(onScreen: Cue[], coming: Cue[] = []) {
+    const wanted = [...onScreen, ...coming].slice(0, DECKS)
     const ids = new Set(wanted.map((c) => c.shotId))
     for (const cue of wanted) {
       if (this.find(cue)) continue
+      if (coming.includes(cue) && !onScreen.every((c) => this.picture(c))) break
       const deck = this.free(cue, ids)
       deck.shotId = cue.shotId
       if (!deck.video.paused) deck.video.pause()

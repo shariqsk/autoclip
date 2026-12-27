@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import type { StyleId } from '../lib/edit/presets'
 import type { CaptionLine, CaptionWord, Clip, ClipContent, ClipFaces, EditPlan, Person, SceneLine, SongAnalysis } from '../lib/types'
+import { savedRailTab, type RailTab } from './rail'
 import { loadSettings, saveSettings, type Settings } from './settings'
 
 export interface Song {
@@ -93,6 +94,8 @@ export interface AppState {
   content: Record<string, ClipContent>
   /** Reading shot types: how far along (downloading the model first, once), or null when idle. */
   contentScan: { done: number; total: number; fraction: number; stage: 'download' | 'scan'; clip: string } | null
+  /** The settings section that's open. */
+  railTab: RailTab
   selectedShotId: string | null
   selectedCaptionId: string | null
   demoLoading: number | null
@@ -130,6 +133,7 @@ const initial: AppState = {
   line: null,
   content: {},
   contentScan: null,
+  railTab: savedRailTab(),
   selectedShotId: null,
   selectedCaptionId: null,
   demoLoading: null,

@@ -14,6 +14,7 @@ import { speak, toWhisperPcm, transcribe, type ModelStatus } from '../lib/ml/cli
 import { castOf } from '../lib/people/cluster'
 import type { CaptionLine, Clip, EditPlan, SongAnalysis } from '../lib/types'
 import { clearSaved } from './persist'
+import { saveRailTab, type RailTab } from './rail'
 import { PACE } from './settings'
 import { desktop, type SearchResult } from '../lib/desktop'
 import { createSlots, desktopError, linkProblem, parseLink, toFile } from '../lib/links'
@@ -273,6 +274,12 @@ export function moveClip(id: string, delta: number) {
 /** Clips there's enough known about to cut with. */
 export function readyClips(): Clip[] {
   return getState().clips.filter((c) => c.status !== 'error' && c.analysis)
+}
+
+/** Open a section of the settings rail. */
+export function openRail(railTab: RailTab) {
+  saveRailTab(railTab)
+  setState({ railTab })
 }
 
 /** Re-cut the take on screen with the current footage and settings, once there's one to re-cut. */

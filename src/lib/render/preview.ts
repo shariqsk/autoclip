@@ -360,6 +360,7 @@ export class PreviewEngine {
     if (!this.warm && this.compositor.ready) {
       this.warm = true
       this.compositor.warmUp()
+      this.dirty = true
     }
     if (this.captures.length && a && !this.compositor.unfinished) {
       const shot = this.snapshot()

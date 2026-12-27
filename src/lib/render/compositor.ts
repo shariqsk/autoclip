@@ -282,16 +282,15 @@ export class Compositor {
   }
 
   /**
-   * Draw once, unseen, with the effects shader. Some drivers leave the last of the work until its first
-   * frame, which is usually the drop: the worst moment to stall.
+   * Draw one pixel with the effects shader, for the next frame to cover. Some drivers leave the last of the
+   * work until its first frame, which is usually the drop: the worst moment to stall. They build it for the
+   * exact way it draws, so a masked draw wouldn't do.
    */
   warmUp() {
     const gl = this.gl
     this.use(this.full)
     gl.viewport(0, 0, 1, 1)
-    gl.colorMask(false, false, false, false)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    gl.colorMask(true, true, true, true)
   }
 
   private use(program: Program) {

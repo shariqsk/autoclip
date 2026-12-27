@@ -36,12 +36,17 @@ function lazy<T>(load: () => Promise<T>) {
 
 const segmenter = lazy<ImageSegmenter>(async () => {
   const { ImageSegmenter } = await import('@mediapipe/tasks-vision')
-  return ImageSegmenter.createFromOptions(wasm(), {
+  const it = await ImageSegmenter.createFromOptions(wasm(), {
     baseOptions: { modelAssetBuffer: await model('selfie_segmenter.tflite'), delegate: 'GPU' },
     runningMode: 'IMAGE',
     outputConfidenceMasks: true,
     outputCategoryMask: false,
   })
+  // The first look builds its shaders, which can hold everything up: get that done here, not in the middle of an edit.
+  const blank = new OffscreenCanvas(256, 256)
+  blank.getContext('2d')
+  it.segment(blank as unknown as HTMLCanvasElement).close()
+  return it
 })
 
 /** Load what an edit needs to find people. Resolves when it can. */

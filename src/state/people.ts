@@ -3,7 +3,7 @@
 
 import { faceFocus, framedOnStars, presence, type Presence } from '../lib/people/presence'
 import { faceMoods } from '../lib/people/expression'
-import { findPeople } from '../lib/people/cluster'
+import { castOf } from '../lib/people/cluster'
 import { scanClipFaces } from '../lib/people/client'
 import type { CastRole, Clip, ClipAnalysis, ClipFaces, Person } from '../lib/types'
 import { grabFaces } from '../lib/video/posters'
@@ -46,23 +46,32 @@ export async function findPeopleInFootage(opts: { quiet?: boolean } = {}) {
   if (scanning) return
   scanning = true
   const tried = new Set<string>()
+  const inBin = (id: string) => getState().clips.some((c) => c.id === id)
   let failed = 0
   let lastError = ''
   try {
-    for (let todo = unscannedClips(); todo.length; todo = unscannedClips().filter((c) => !tried.has(c.id))) {
-      for (const [i, clip] of todo.entries()) {
-        tried.add(clip.id)
-        const progress = (fraction: number) => setState({ peopleScan: { done: i, total: todo.length, fraction, clip: clip.name } })
-        progress(i / todo.length)
-        try {
-          const faces = await scanClipFaces(clip.file, clip.offset ?? 0, watchedRanges(clip.analysis!), (f) =>
-            progress((i + f) / todo.length),
-          )
-          setState((s) => ({ faces: { ...s.faces, [clip.id]: faces } }))
-        } catch (err) {
-          failed++
-          lastError = err instanceof Error ? err.message : String(err)
-        }
+    // The bin can change while this runs, so each next clip is chosen from what's in it by then.
+    for (;;) {
+      const todo = unscannedClips().filter((c) => !tried.has(c.id))
+      if (!todo.length) break
+      const [clip] = todo
+      const done = tried.size
+      const total = done + todo.length
+      tried.add(clip.id)
+      const removed = new AbortController()
+      const progress = (fraction: number) => {
+        if (inBin(clip.id)) setState({ peopleScan: { done, total, fraction: (done + fraction) / total, clip: clip.name } })
+        else removed.abort()
+      }
+      progress(0)
+      try {
+        const where = { offset: clip.offset ?? 0, ranges: watchedRanges(clip.analysis!), signal: removed.signal }
+        const faces = await scanClipFaces(clip.file, where, progress)
+        if (inBin(clip.id)) setState((s) => ({ faces: { ...s.faces, [clip.id]: faces } }))
+      } catch (err) {
+        if (!inBin(clip.id)) continue
+        failed++
+        lastError = err instanceof Error ? err.message : String(err)
       }
     }
     if (failed && !opts.quiet)
@@ -76,13 +85,8 @@ export async function findPeopleInFootage(opts: { quiet?: boolean } = {}) {
 
 /** Group every face found so far into people, keeping names and roles, and grab new portraits. */
 async function regroup(quiet = false) {
-  const s = getState()
-  const { people, personOf } = findPeople(s.faces, s.people)
-  const faces: Record<string, ClipFaces> = {}
-  for (const [clipId, cf] of Object.entries(s.faces))
-    faces[clipId] = { ...cf, sightings: cf.sightings.map((x, i) => ({ ...x, personId: personOf.get(`${clipId}#${i}`) })) }
-  const oldThumbs = new Map(s.people.map((p) => [p.id, p.thumb]))
-  setState({ faces, people: people.map((p) => ({ ...p, thumb: oldThumbs.get(p.id) })) })
+  setState((s) => castOf(s.faces, s.people))
+  const { people } = getState()
   if (!people.length && !quiet) toast('No faces big enough to recognize in this footage.', 'info')
   // New footage of someone you starred or cut changes what the edit should show.
   playhead.whenStopped(people.some((p) => p.role) ? recut : facesFound)
@@ -90,7 +94,7 @@ async function regroup(quiet = false) {
 }
 
 /** Portraits for anyone who doesn't have one yet, grabbed from their clearest face. */
-async function portraits() {
+export async function portraits() {
   const s = getState()
   const missing = s.people.filter((p) => !p.thumb)
   const byClip = new Map<string, typeof missing>()

@@ -11,6 +11,7 @@ import { getStyle } from '../lib/edit/presets'
 import { newSeed } from '../lib/edit/rng'
 import { autoStory } from '../lib/edit/story'
 import { speak, toWhisperPcm, transcribe, type ModelStatus } from '../lib/ml/client'
+import { castOf } from '../lib/people/cluster'
 import type { CaptionLine, Clip, EditPlan, SongAnalysis } from '../lib/types'
 import { clearSaved } from './persist'
 import { PACE } from './settings'
@@ -18,7 +19,7 @@ import { desktop, type SearchResult } from '../lib/desktop'
 import { createSlots, desktopError, linkProblem, parseLink, toFile } from '../lib/links'
 import { sliceAnalysis } from '../lib/video/moments'
 import { clipContent, readNewClips } from './content'
-import { castPresence, clipFaceMoods, scanNewClips } from './people'
+import { castPresence, clipFaceMoods, portraits, scanNewClips } from './people'
 import { playhead } from './playhead'
 import { activeDraft, getState, setState, toast, updateClip, updateDraft, type AppState, type Download, type Draft } from './store'
 
@@ -187,8 +188,9 @@ export function removeClip(id: string) {
     const { [id]: _read, ...content } = s.content
     const { [id]: _said, ...heard } = s.heard
     const line = s.line?.clipId === id ? null : s.line
-    return { clips: s.clips.filter((c) => c.id !== id), faces, content, heard, line }
+    return { clips: s.clips.filter((c) => c.id !== id), ...castOf(faces, s.people), content, heard, line }
   })
+  void portraits()
   if (activeDraft()?.plan.shots.some((shot) => shot.clipId === id)) footageChanged()
 }
 

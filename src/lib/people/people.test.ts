@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipAnalysis, ClipFaces, FaceSighting } from '../types'
-import { distance, findPeople } from './cluster'
+import { castOf, distance, findPeople } from './cluster'
 import { faceFocus, framedOnStars, presence } from './presence'
 
 // Deterministic pseudo-random numbers.
@@ -89,6 +89,34 @@ describe('finding people', () => {
     const again = findPeople(faces, [a, merged]).people
     expect(again).toHaveLength(2)
     expect(again.find((p) => p.id === b.id)).toMatchObject({ name: 'Same guy', sightings: b.sightings + c.sightings })
+  })
+})
+
+describe('the cast of the clips in the bin', () => {
+  const before = castOf(footage(), [])
+  const named = before.people.map((p, i) => ({ ...p, name: `Person ${i}`, thumb: `blob:${p.best.clipId}` }))
+  const { b, ...left } = before.faces
+  const after = castOf(left, named)
+
+  it('marks every face with the person it belongs to', () => {
+    expect(b.sightings[0].personId).toBe(before.people[0].id)
+  })
+
+  it('drops people who were only in a clip that was taken out', () => {
+    const onlyInB = named.filter((p) => p.clipIds.every((id) => id === 'b'))
+    expect(onlyInB).toHaveLength(1)
+    expect(after.people.map((p) => p.id)).not.toContain(onlyInB[0].id)
+    expect(after.people).toHaveLength(2)
+  })
+
+  it('keeps the rest, counted without that clip and without portraits from it', () => {
+    expect(after.people[0]).toMatchObject({ id: named[0].id, name: 'Person 0', clipIds: ['a'], sightings: 30 })
+    expect(after.people[0].best.clipId).toBe('a')
+    expect(after.people.every((p) => p.thumb !== 'blob:b')).toBe(true)
+  })
+
+  it('has nobody in it once every clip is gone', () => {
+    expect(castOf({}, named).people).toEqual([])
   })
 })
 

@@ -66,7 +66,7 @@ export const scanStep = (duration: number) => Math.max(0.75, Math.round((duratio
 
 export async function scanFaces(
   file: Blob,
-  opts: { offset: number; ranges: Range[]; modelUrl: string },
+  opts: { offset: number; ranges: Range[]; modelUrl: string; stopped: () => boolean },
   onProgress: (fraction: number) => void,
 ): Promise<{ step: number; sightings: FaceSighting[] }> {
   await whenNotPlaying()
@@ -95,6 +95,7 @@ export async function scanFaces(
       if (i % 5 === 0) onProgress(i / times.length)
       if (!wrapped) continue
       await whenNotPlaying()
+      if (opts.stopped()) throw new Error('Stopped')
       ctx.drawImage(wrapped.canvas, 0, 0)
       const pixels = tf.browser.fromPixels(ctx.getImageData(0, 0, WIDTH, h))
       try {

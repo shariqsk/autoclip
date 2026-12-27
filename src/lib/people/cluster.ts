@@ -127,3 +127,21 @@ export function findPeople(faces: Record<string, ClipFaces>, previous: Person[] 
   people.sort((a, b) => b.seconds - a.seconds)
   return { people, personOf }
 }
+
+/**
+ * The people in these clips and no others, with every face marked with whose it is. Portraits carry
+ * over, except ones taken from a clip that's gone.
+ */
+export function castOf(faces: Record<string, ClipFaces>, previous: Person[]): { faces: Record<string, ClipFaces>; people: Person[] } {
+  const { people, personOf } = findPeople(faces, previous)
+  const portraits = new Map(previous.filter((p) => faces[p.best.clipId]).map((p) => [p.id, p.thumb]))
+  return {
+    faces: Object.fromEntries(
+      Object.entries(faces).map(([clipId, cf]) => [
+        clipId,
+        { ...cf, sightings: cf.sightings.map((s, i) => ({ ...s, personId: personOf.get(`${clipId}#${i}`) })) },
+      ]),
+    ),
+    people: people.map((p) => ({ ...p, thumb: portraits.get(p.id) })),
+  }
+}

@@ -7,7 +7,9 @@
 
 import { decodeAudioFile } from '../lib/audio/decode'
 import { currentTransition } from '../lib/edit/transitions'
+import { castOf } from '../lib/people/cluster'
 import { setSongFile } from './actions'
+import { portraits } from './people'
 import type { CaptionLine, CaptionWord, ClipAnalysis, ClipContent, ClipFaces, Person, SceneLine, SongAnalysis } from '../lib/types'
 import { getState, setState, subscribe, type AppState, type Draft } from './store'
 
@@ -289,17 +291,21 @@ export async function restore(p: SavedProject) {
     activeDraftId: p.activeDraftId ?? p.drafts.at(-1)?.id ?? null,
     windowOverride: p.windowOverride,
     dropOverride: p.dropOverride,
-    faces: p.faces ?? {},
+    // Grouped again, so people whose clips had gone when this was saved don't come back.
+    ...castOf(
+      Object.fromEntries(Object.entries(p.faces ?? {}).filter(([id]) => p.clips.some((c) => c.id === id))),
+      (p.people ?? []).map(({ thumb, ...person }) => ({
+        ...person,
+        centroids: person.centroids ?? [],
+        thumb: thumb ? URL.createObjectURL(thumb) : undefined,
+      })),
+    ),
     content: p.content ?? {},
     heard: p.heard ?? {},
     line: p.line ?? null,
-    people: (p.people ?? []).map(({ thumb, ...person }) => ({
-      ...person,
-      centroids: person.centroids ?? [],
-      thumb: thumb ? URL.createObjectURL(thumb) : undefined,
-    })),
     words: p.words,
     fileCaptions: p.fileCaptions,
     fileCaptionsName: p.fileCaptionsName,
   })
+  void portraits()
 }

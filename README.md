@@ -118,24 +118,24 @@ A pack is a way of making an edit, not a filter: it decides the shape, the pace,
 
 Every shot gets a mood, read from movement, light, shot types and the expressions on people's faces (all on your device), and the quiet ones are held long enough to land.
 
-**Effect sets.** An effect set is a whole look: one colour treatment, one kind of light and a few ideas that belong together, directed across the edit. The drop gets the signature, every big moment after it gets a different idea from the last, and the shots in between are left to breathe. The pack picks one for you, or choose in the **Effects** tab:
+**Effect sets.** An effect set is a whole look: one colour treatment, one kind of light and a few ideas that belong together. An idea shows up when the footage and the song both call for it: the clip decides whether one fits and which (someone holding a stare, a punch landing, a celebration, a quiet face), and the music decides when it starts. Each is used once, with room around it, and most shots have none. The pack picks one for you, or choose in the **Effects** tab:
 
 | Set               | What happens                                                            |
 | ----------------- | ----------------------------------------------------------------------- |
 | **Metamorphosis** | Violet dusk, a line of light, and butterflies pouring out of the drop   |
-| **Divine**        | Black and gold: wings, a halo, and someone turning to metal             |
-| **Phantom**       | Cold and nearly black: crows, burning eyes, a shadow with a face        |
-| **Ignite**        | Amber light and real heat: fire on their hands, then the whole room     |
+| **Divine**        | Black and gold: light behind the head, and gold in the air              |
+| **Phantom**       | Cold and nearly black: crows, and copies stepping out of the dark       |
+| **Ignite**        | Amber light and real heat, until the whole room is burning              |
 | **After dark**    | Deep blue night, neon tube light, and movement that leaves a trace      |
 | **In bloom**      | Soft light and drifting blossom, for the ones that should hurt a little |
 | **Raw**           | Colour, cuts and camera. Nothing drawn on top                           |
 | **Matchday**      | Floodlights: shots that open out of the dark, the glare or a blur       |
 | **Home video**    | Found footage: tape colour, leaks of light, memories out of order       |
 
-**Effects.** 41 of them, each sampled live on your own footage. Tap to add or remove one, slide to set how much. Nothing you do there moves a cut.
+**Effects.** 35 of them, each sampled live on your own footage. Tap to add or remove one, slide to set how much. One you add goes on the moments that suit it best, and weather and texture run all the way through. Nothing you do there moves a cut.
 
-- **From the person:** butterflies, wings, crows, blossom, a halo, burning eyes, fists of fire. They come out from behind them and stay with them as they move.
-- **Change the person:** an aura, a neon outline, shadow clones, a gold statue, a shadow form, dust.
+- **From the person:** butterflies, crows and blossom that burst out from behind them and fly free, and light behind the head.
+- **Change the person:** an aura, a neon outline, shadow clones.
 - **Change the world:** a galaxy or an inferno behind them, a spotlight, colour pop.
 - **On the hits:** shockwave, zoom burst, lens punch, beat punch, camera shake, RGB split, white flash, strobe.
 - **In the air:** lightning, embers, smoke, rain.
@@ -143,7 +143,7 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 - **Light and motion:** ghost trails, anamorphic flare, glow, light leaks, motion blur, slow push.
 - **Whole screen:** VHS, mirror, black-and-white intro.
 
-**Transitions.** Step out (they stay in the frame while the world changes behind them), a swarm of butterflies or crows, zoom through, whip pan, push, spin, glitch, film burn, shadow wipe, flash, crossfade and dip to black. Let the effect set choose, tick the ones you want, or go with hard cuts only.
+**Transitions.** Step out (they stay in the frame while the world changes behind them), a swarm of butterflies or crows, zoom through, whip pan, push, spin, glitch, film burn, shadow wipe, flash, crossfade and dip to black. Each needs a reason: a whip pan joins two shots that are already moving, a crossfade two that are still, and someone has to be there to step out. Every other cut is a hard cut. Let the effect set choose, tick the ones you want, or go with hard cuts only.
 
 **Slow motion.** Saved for the drop, and only when something is moving and the footage has the frames for it. The **Story** tab turns it off, or lets the pack use it wherever it likes.
 

@@ -39,7 +39,7 @@ function sample(id: EffectId, t: number): { fx: FrameFx; look: Look } {
   const beat = Math.exp(-hitAge / 0.16)
   if (id in VFX) {
     const levels = VFX_IDS.map((v) => (v === id ? 1 : 0))
-    return { fx: { ...STEADY, vfx: { levels, hitAge, beat, since: t % LOOP, left: 10 } }, look: LOOK }
+    return { fx: { ...STEADY, vfx: { levels, hitAge, beat, since: t % LOOP, left: 10, shot: [1, 1] } }, look: LOOK }
   }
   if (id in LOOK_FX) return { fx: STEADY, look: { ...LOOK, [id]: 1 } }
   const fx = { ...STEADY }

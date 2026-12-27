@@ -14,8 +14,9 @@ const off = VFX_IDS.map(() => '0.0').join(', ')
 export const vfxHead = (effects: boolean) => /* glsl */ `
 ${effects ? `uniform float uV[${VFX_IDS.length}];` : `const float uV[${VFX_IDS.length}] = float[${VFX_IDS.length}](${off});`}
 uniform float uHitAge;   // seconds since the last big hit
-uniform float uSince;    // seconds since the shot started, and until it ends
+uniform float uSince;    // seconds since what's happening in the shot started, and until it's over
 uniform float uLeft;
+uniform vec2 uShot;      // the same for the shot itself
 uniform float uBeat;     // jumps to 1 on every beat and falls away
 uniform vec3 uTint;      // your effect colour
 uniform bool uHasTint;
@@ -81,7 +82,7 @@ vec3 picture(vec2 q) {
     return s / 10.0;
   }
   if (uV[V_FOCUS] > 0.01 && uTrans == 0) {
-    float soft = uV[V_FOCUS] * max(1.0 - smoothstep(0.0, 0.24, uSince), 0.5 * (1.0 - smoothstep(0.0, 0.07, uLeft)));
+    float soft = uV[V_FOCUS] * max(1.0 - smoothstep(0.0, 0.24, uShot.x), 0.5 * (1.0 - smoothstep(0.0, 0.07, uShot.y)));
     if (soft > 0.01) {
       vec3 s = vec3(0.0);
       float turn = hash(gl_FragCoord.xy) * 6.2832;
@@ -217,12 +218,12 @@ float swell(vec2 q, float reach) {
 
 vec3 exposed(vec3 c, vec2 q) {
   if (uTrans != 0) return c;
-  float flood = uV[V_FLOODLIGHT] * pow(1.0 - smoothstep(0.0, 0.42, uSince), 1.5);
+  float flood = uV[V_FLOODLIGHT] * pow(1.0 - smoothstep(0.0, 0.42, uShot.x), 1.5);
   if (flood > 0.01) {
     float l = max(luma(c), swell(q, 0.012 * flood));
     c = screen(c, vec3(1.0, 0.99, 0.94) * flood * smoothstep(0.12, 0.62, l));
   }
-  float dark = uV[V_BLACKOUT] * (1.0 - smoothstep(0.08, 0.4, uSince));
+  float dark = uV[V_BLACKOUT] * (1.0 - smoothstep(0.08, 0.4, uShot.x));
   if (dark > 0.01) {
     float l = max(luma(c), 0.85 * swell(q, 0.008 * dark));
     float lit = smoothstep(0.42, 0.72, l);

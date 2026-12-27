@@ -29,8 +29,9 @@ export function styleFeatures(p: StylePreset): string[] {
   if (transitions.includes('whip')) out.push('Whip pans')
   if (p.fx.shake >= 0.5) out.push('Hard shakes')
   if (p.fx.rgb >= 0.4) out.push('RGB split')
-  const { drop } = getPack(p.pack)
-  for (const id of VFX_IDS) if ((drop[id] ?? 0) >= 0.6) out.push(VFX[id].name)
+  const { signature, openings } = getPack(p.pack)
+  const shown = { ...openings?.[0], ...signature }
+  for (const id of VFX_IDS) if ((shown[id] ?? 0) >= 0.6) out.push(VFX[id].name)
   if (p.look.letterbox) out.push('Cinema bars')
   if (p.look.fit === 'page') out.push('On a white page')
   if (p.look.fit === 'bars') out.push('Whole shot on black')

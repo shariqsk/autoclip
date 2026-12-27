@@ -3,13 +3,16 @@
 
 import type { CaptionOptions } from '../lib/captions/render'
 import { getStyle, type StylePreset } from '../lib/edit/presets'
-import { chooseTransitions } from '../lib/edit/transitions'
+import { chooseTransitions, styleTransitions } from '../lib/edit/transitions'
 import { applyStack, effectLevel, packFor, type Dress } from '../lib/fx/stack'
+import { readShot, UNREAD, type ShotRead } from '../lib/fx/moments'
 import type { Look } from '../lib/render/compositor'
-import type { EditPlan } from '../lib/types'
+import type { EditPlan, Shot } from '../lib/types'
 import { captionsFor, type CaptionInputs } from './actions'
+import { clipContent } from './content'
+import { clipFaceMoods } from './people'
 import type { Settings } from './settings'
-import type { Draft } from './store'
+import type { AppState, Draft } from './store'
 
 export const dressOf = (style: Draft['style'], s: Settings): Dress => ({ style: getStyle(style), pack: s.pack, levels: s.effects })
 
@@ -50,15 +53,39 @@ export function captionOptionsFor(style: Draft['style'], s: Settings): CaptionOp
   }
 }
 
-export function renderPlan(d: Draft, state: CaptionInputs): EditPlan {
+/** What's in the footage, as far as it has been looked at. */
+export type FootageInputs = Pick<AppState, 'clips' | 'faces' | 'content' | 'people'>
+
+/** What each shot shows, for deciding what suits it. */
+function readShots(shots: Shot[], { clips, ...known }: FootageInputs): ShotRead[] {
+  const footage = new Map(
+    clips.flatMap(({ id, kind, analysis }) => {
+      if (!analysis || !shots.some((s) => s.clipId === id)) return []
+      const clip = { id, analysis }
+      return [
+        [
+          id,
+          { kind, analysis, searched: !!known.faces[id], faces: clipFaceMoods(clip, known), content: clipContent(clip, known) },
+        ] as const,
+      ]
+    }),
+  )
+  return shots.map((shot) => {
+    const clip = footage.get(shot.clipId)
+    return clip ? readShot(shot, clip) : UNREAD
+  })
+}
+
+export function renderPlan(d: Draft, state: CaptionInputs & FootageInputs): EditPlan {
   const { intensity, transitions, pack } = state.settings
   const dress = dressOf(d.style, state.settings)
-  const pool = transitions ?? (pack === 'style' ? null : packFor(dress).transitions)
-  const shots = pool ? chooseTransitions(d.plan, pool) : d.plan.shots
+  const reads = readShots(d.plan.shots, state)
+  const pool = transitions ?? (pack === 'style' ? styleTransitions(dress.style) : packFor(dress).transitions)
+  const shots = chooseTransitions(d.plan, { pool, reads, picked: !!transitions, planned: !transitions && pack === 'style' })
   return {
     ...d.plan,
     captions: captionsFor(d, state),
-    shots: applyStack(shots, { ...dress, intensity }),
+    shots: applyStack(shots, { ...dress, intensity, hits: d.plan.hits, reads }),
   }
 }
 

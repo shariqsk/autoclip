@@ -1,4 +1,4 @@
-// A person's body as the effects need it: where their shoulders, head, eyes and hands are, held steady
+// A person's body as the effects need it: where their shoulders, head and hips are, held steady
 // from frame to frame. Points are fractions of the source picture, from the top-left.
 
 import type { Matte } from './matte'
@@ -20,10 +20,8 @@ export interface Body {
   hips: Point
   /** The two sides as they appear in the picture, left first. */
   shoulders: [Point, Point]
-  eyes: [Point, Point]
-  hands: [Point, Point]
-  /** 0–1: whether the face is turned to the camera, and whether each hand is in view. */
-  seen: { eyes: number; hands: [number, number] }
+  /** 0–1: how sure it is that the face is there, turned to the camera. */
+  facing: number
 }
 
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
@@ -36,25 +34,15 @@ export function bodyFrom(l: Landmark[]): Body {
   const [ls, rs] = [l[11], l[12]]
   const neck = mid(ls, rs)
   const head = mid(l[7], l[8])
-  const hand = (wrist: number, index: number, pinky: number) => ({
-    ...mid(l[wrist], mid(l[index], l[pinky])),
-    visibility: l[wrist].visibility,
-  })
-  const hands = leftFirst(hand(15, 19, 17), hand(16, 20, 18))
   // From behind the model still guesses at eyes; facing away, the ears swap sides with the shoulders.
-  const facing = Math.sign(l[7].x - l[8].x) === Math.sign(ls.x - rs.x) || Math.abs(ls.x - rs.x) < 0.04
+  const front = Math.sign(l[7].x - l[8].x) === Math.sign(ls.x - rs.x) || Math.abs(ls.x - rs.x) < 0.04
   const inside = (p: Point) => p.x > 0.01 && p.x < 0.99 && p.y > 0.01 && p.y < 0.99
   return {
     neck,
     head,
     hips: mid(l[23], l[24]),
     shoulders: leftFirst(ls, rs),
-    eyes: leftFirst(l[2], l[5]),
-    hands,
-    seen: {
-      eyes: facing && inside(l[2]) && inside(l[5]) ? seen(l[0], l[2], l[5]) : 0,
-      hands: hands.map((h) => (inside(h) ? (h.visibility ?? 1) : 0)) as [number, number],
-    },
+    facing: front && inside(l[2]) && inside(l[5]) ? seen(l[0], l[2], l[5]) : 0,
   }
 }
 
@@ -97,9 +85,7 @@ export function bodyFromMatte({ data, width, height }: Matte, aspect: number): B
     head,
     hips: { x: cx, y: y + tall * 0.55 },
     shoulders: side(0.01),
-    eyes: [head, head],
-    hands: side(tall * 0.35),
-    seen: { eyes: 0, hands: [0, 0] },
+    facing: 0,
   }
 }
 
@@ -116,15 +102,13 @@ export function pickBody(found: Body[], last: Body | null, focus: Point): Body |
   return best
 }
 
-/** Seconds a still point takes to settle, and a fast one: steady when they pose, close when they swing. */
-const STILL = 0.14
-const FAST = 0.02
-/** Speed, in pictures a second, that counts as fast. */
-const SWING = 1.2
+/** How far, in pictures, the model's guesses wander around someone holding still. */
+const WANDER = 0.006
 
+/** Ease small wandering out, and go straight along with anything bigger: that's them moving. */
 function follow(from: Point, to: Point, dt: number): Point {
-  const speed = Math.hypot(to.x - from.x, to.y - from.y) / Math.max(dt, 1e-3)
-  const k = 1 - Math.exp(-dt / mix(STILL, FAST, Math.min(1, speed / SWING)))
+  const off = Math.hypot(to.x - from.x, to.y - from.y) / WANDER
+  const k = Math.max(1 - Math.exp(-dt / 0.14), (off * off) / (0.6 + off * off))
   return { x: mix(from.x, to.x, k), y: mix(from.y, to.y, k) }
 }
 
@@ -137,16 +121,11 @@ export function steady(from: Body, to: Body, dt: number): Body {
     head: follow(from.head, to.head, dt),
     hips: follow(from.hips, to.hips, dt),
     shoulders: pair(from.shoulders, to.shoulders),
-    eyes: pair(from.eyes, to.eyes),
-    hands: pair(from.hands, to.hands),
-    seen: {
-      eyes: fade(from.seen.eyes, to.seen.eyes),
-      hands: [fade(from.seen.hands[0], to.seen.hands[0]), fade(from.seen.hands[1], to.seen.hands[1])],
-    },
+    facing: fade(from.facing, to.facing),
   }
 }
 
 export function mapBody(b: Body, f: (p: Point) => Point): Body {
   const pair = (p: [Point, Point]): [Point, Point] => [f(p[0]), f(p[1])]
-  return { ...b, neck: f(b.neck), head: f(b.head), hips: f(b.hips), shoulders: pair(b.shoulders), eyes: pair(b.eyes), hands: pair(b.hands) }
+  return { ...b, neck: f(b.neck), head: f(b.head), hips: f(b.hips), shoulders: pair(b.shoulders) }
 }

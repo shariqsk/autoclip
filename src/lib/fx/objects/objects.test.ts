@@ -10,15 +10,7 @@ const body: Body = {
     { x: 0.21, y: 0.6 },
     { x: 0.35, y: 0.6 },
   ],
-  eyes: [
-    { x: 0.265, y: 0.73 },
-    { x: 0.295, y: 0.73 },
-  ],
-  hands: [
-    { x: 0.15, y: 0.4 },
-    { x: 0.41, y: 0.4 },
-  ],
-  seen: { eyes: 1, hands: [1, 1] },
+  facing: 1,
 }
 
 const scene = (since: number, who: Body | null = body): Scene => ({
@@ -28,8 +20,8 @@ const scene = (since: number, who: Body | null = body): Scene => ({
   aspect: 9 / 16,
   body: who,
   scale: 0.25,
+  from: () => (who ? { x: 0.28, y: 0.52, scale: 0.25 } : null),
   tint: null,
-  trail: who ? [0, 0.03, 0.06].map((ago) => ({ ago, body: who })) : [],
   back: [],
   front: [],
 })
@@ -48,11 +40,19 @@ describe('things in the shot', () => {
     }
   })
 
-  it('lights only the eyes it can see', () => {
-    const eyes = OBJECTS.find(([id]) => id === 'eyes')![1]
-    const away = scene(0.8, { ...body, seen: { eyes: 0, hands: [1, 1] } })
-    eyes(away, 1)
-    expect([...away.back, ...away.front]).toEqual([])
+  it('puts no halo beside a head it is not sure of', () => {
+    const halo = OBJECTS.find(([id]) => id === 'halo')![1]
+    const away = scene(0.8, { ...body, facing: 0 })
+    halo(away, 1)
+    expect([...away.back, ...away.front].every((q) => q.alpha === 0)).toBe(true)
+  })
+
+  it.each(OBJECTS.filter(([id]) => id !== 'halo'))('%s: fly free of the person once they have left', (_, draw) => {
+    const [here, moved] = [scene(1.2), scene(1.2, { ...body, neck: { x: 0.5, y: 0.6 }, hips: { x: 0.5, y: 0.2 } })]
+    draw(here, 1)
+    draw(moved, 1)
+    expect(moved.back).toEqual(here.back)
+    expect(moved.front).toEqual(here.front)
   })
 })
 

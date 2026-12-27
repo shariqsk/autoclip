@@ -2,9 +2,10 @@
 // cut itself decided, so changing the look of an edit never re-cuts it.
 
 import type { StylePreset } from '../edit/presets'
-import type { Mood, Shot, ShotFx, VfxId } from '../types'
+import type { Hit, Shot, ShotFx, VfxId } from '../types'
 import { CORE_FX, VFX, VFX_IDS, type CoreFxId, type EffectId, type EffectLevels, type LookFxId } from './catalog'
-import { direct, getPack, LONG_ENOUGH, packLevel, type Pack, type PackId } from './packs'
+import { UNREAD, type ShotRead } from './moments'
+import { direct, getPack, packLevel, type Idea, type Pack, type PackId, type Scene } from './packs'
 
 const CORE_IDS = Object.keys(CORE_FX) as CoreFxId[]
 const isCore = (id: EffectId): id is CoreFxId => id in CORE_FX
@@ -37,18 +38,12 @@ export function ownLevel({ style, pack }: Pick<Dress, 'style' | 'pack'>, id: Eff
 /** How much of an effect the edit uses: yours if you've set it, the look's if not. */
 export const effectLevel = (dress: Dress, id: EffectId): number => dress.levels[id] ?? ownLevel(dress, id)
 
-/** Moods bring some effects forward: still, posed shots are where an aura burns brightest. */
-const MOOD_WEIGHT: Record<Mood, Partial<Record<VfxId, number>>> = {
-  low: { aura: 0, embers: 0.3, lightning: 0, spotlight: 1.2, wings: 0, gold: 0, halo: 0.4 },
-  calm: { aura: 0.6 },
-  aura: { aura: 1.6, spotlight: 1.4, embers: 1.2 },
-  fight: { spotlight: 0.5, wings: 0.7, halo: 0.6 },
-  triumph: { embers: 1.3, spotlight: 0.6 },
-}
-
 export interface StackOptions extends Dress {
   /** Scales everything at once: 1 is as set. */
   intensity: number
+  hits: Hit[]
+  /** What's in each shot, in order (see moments.ts). Left out, nothing is known about any of them. */
+  reads?: ShotRead[]
 }
 
 /**
@@ -62,7 +57,13 @@ const CAMERA = [
   { pulse: 0.15, push: -0.9 },
 ]
 
-function coreFx(shot: Shot, index: number, scene: EffectLevels, { style, pack, levels, intensity }: StackOptions): ShotFx {
+function coreFx(
+  shot: Shot,
+  index: number,
+  scene: EffectLevels,
+  { movement }: ShotRead,
+  { style, pack, levels, intensity }: StackOptions,
+): ShotFx {
   const fx = { ...shot.fx }
   for (const id of CORE_IDS) {
     const { max, phases } = CORE_FX[id]
@@ -81,6 +82,9 @@ function coreFx(shot: Shot, index: number, scene: EffectLevels, { style, pack, l
     fx[id] = (fx[id] ?? 0) * (id === 'push' ? Math.min(1.5, intensity) : intensity)
   }
   fx.flash = clamp01(fx.flash)
+  // The camera answers what's in front of it: it shakes with a fight, and stays steady on a face.
+  fx.shake *= Math.min(1.25, 0.2 + 2 * movement)
+  fx.pulse *= Math.min(1.15, 0.6 + movement)
   if (shot.phase !== 'hero') {
     const camera = CAMERA[index % CAMERA.length]
     fx.pulse *= camera.pulse
@@ -91,34 +95,70 @@ function coreFx(shot: Shot, index: number, scene: EffectLevels, { style, pack, l
 
 const level01 = (v: number | undefined) => v ?? 0
 
-function vfx(shot: Shot, scene: EffectLevels, { style, pack, levels, intensity }: StackOptions): Shot['vfx'] {
+const isVfx = (id: string): id is VfxId => id in VFX
+
+/** An idea with your changes to how strong its effects are. One you've taken the point out of is dropped. */
+function tuned(idea: Idea, { style, pack, levels }: Dress): Idea {
+  const kept = Object.entries(idea).flatMap(([key, level]) => {
+    const id = key as EffectId
+    const set = isVfx(id) ? levels[id] : undefined
+    const now = set === undefined ? level : (level * set) / (ownLevel({ style, pack }, id) || 1)
+    return now > 0 ? [[id, now] as const] : []
+  })
+  return kept[0]?.[0] === Object.keys(idea)[0] ? Object.fromEntries(kept) : {}
+}
+
+/** The pack as you've set it, and the effects you've added that need a moment of their own. */
+function brief(opts: Dress): { pack: Pack; asked: Idea[]; air: VfxId[] } {
+  const pack = packFor(opts)
+  const tune = (idea: Idea) => tuned(idea, opts)
+  const added = VFX_IDS.filter((id) => (opts.levels[id] ?? 0) > 0 && !ownLevel(opts, id))
+  return {
+    pack: {
+      ...pack,
+      signature: tune(pack.signature),
+      ideas: pack.ideas.map(tune),
+      close: pack.close && tune(pack.close),
+      openings: pack.openings?.map(tune),
+    },
+    asked: added.filter((id) => VFX[id].suits).map((id) => ({ [id]: opts.levels[id] })),
+    air: added.filter((id) => !VFX[id].suits),
+  }
+}
+
+function vfx(shot: Shot, { levels: base, idea }: Scene, air: VfxId[], opts: StackOptions): Pick<Shot, 'vfx' | 'cue'> {
   const out: Shot['vfx'] = {}
-  const short = shot.end - shot.start < LONG_ENOUGH && shot.phase !== 'hero'
+  const ids: VfxId[] = []
   for (const id of VFX_IDS) {
     const byHand = shot.vfx?.[id]
-    const own = ownLevel({ style, pack }, id)
-    const set = levels[id]
-    let level = scene[id] ?? 0
-    if (set !== undefined) {
-      const mood = shot.mood ? (MOOD_WEIGHT[shot.mood][id] ?? 1) : 1
-      // Turning up something the pack has keeps it where the pack put it; something you add goes where
-      // it belongs, and not on shots too short for anything to happen in.
-      if (own > 0) level *= set / own
-      else level = VFX[id].needs && short ? 0 : set * level01(VFX[id].phases[shot.phase ?? 'ride']) * mood
-    }
-    level = clamp01(byHand ?? level * intensity)
-    if (level > 0.005) out[id] = level
+    const own = ownLevel(opts, id)
+    let steady = base[id] ?? 0
+    if (air.includes(id)) steady = (opts.levels[id] ?? 0) * (VFX[id].phases[shot.phase ?? 'ride'] ?? 0)
+    else if (own > 0 && opts.levels[id] !== undefined && !(idea?.levels[id] ?? 0)) steady *= opts.levels[id] / own
+    const level = clamp01(byHand ?? Math.max(steady, idea?.levels[id] ?? 0) * opts.intensity)
+    if (level <= 0.005) continue
+    out[id] = level
+    if (byHand === undefined && !steady && VFX[id].trigger !== 'cut') ids.push(id)
   }
-  return out
+  return idea && ids.length ? { vfx: out, cue: { ids, at: idea.at, until: idea.until } } : { vfx: out, cue: undefined }
+}
+
+/** An idea can bring some camera with it. A flash only makes sense on the cut it lights. */
+function withIdea({ levels, idea }: Scene, shot: Shot): EffectLevels {
+  if (!idea) return levels
+  const { flash, ...rest } = idea.levels
+  return { ...levels, ...rest, ...(flash && Math.abs(idea.at - shot.start) < 0.08 ? { flash } : {}) }
 }
 
 /** The shots with every effect resolved, ready to render. */
 export function applyStack(shots: Shot[], opts: StackOptions): Shot[] {
-  const scenes = direct(shots, packFor(opts))
+  const { pack, asked, air } = brief(opts)
+  const reads = opts.reads ?? shots.map(() => UNREAD)
+  const scenes = direct(shots, pack, { hits: opts.hits, reads, asked })
   // A shot whose effects were set by hand keeps them, whatever the stack does.
   return shots.map((shot, i) => ({
     ...shot,
-    fx: shot.fxByHand ? shot.fx : coreFx(shot, i, scenes[i], opts),
-    vfx: vfx(shot, scenes[i], opts),
+    fx: shot.fxByHand ? shot.fx : coreFx(shot, i, withIdea(scenes[i], shot), reads[i], opts),
+    ...vfx(shot, scenes[i], air, opts),
   }))
 }

@@ -165,9 +165,12 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
     }
   }
 
-  const frameFor = async (need: { shot: string; idx: number }): Promise<LayerInput['source'] | null> => {
+  const frameFor = async (need: { shot: string; idx: number }): Promise<Pick<LayerInput, 'source' | 'frame'> | null> => {
     const clip = clipById.get(shotById.get(need.shot)!.clipId)!
-    return clip.kind === 'image' ? still(clip) : (await reader(need.shot)).at(need.idx)
+    if (clip.kind === 'image') return { source: await still(clip), frame: 0 }
+    const shot = await reader(need.shot)
+    const source = await shot.at(need.idx)
+    return source && { source, frame: shot.timestamp }
   }
 
   const canvas = new OffscreenCanvas(width, height)
@@ -209,12 +212,12 @@ export async function exportEdit(opts: ExportOptions): Promise<Blob> {
       const need = needs[f]
       const toInput = async (layer: Layer | null, n: FrameNeed['a']): Promise<LayerInput | null> => {
         if (!layer || !n) return null
-        const source = await frameFor(n)
-        if (!source) return null
+        const picture = await frameFor(n)
+        if (!picture) return null
         const clip = clipById.get(layer.shot.clipId)!
         const focus = clip.kind === 'image' ? { x: 0.5, y: 0.5 } : focusAt(clip.analysis, layer.srcTime)
         return {
-          source,
+          ...picture,
           width: clip.analysis.width,
           height: clip.analysis.height,
           focusX: focus.x,

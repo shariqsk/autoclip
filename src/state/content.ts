@@ -7,7 +7,7 @@ import type { Clip, ClipAnalysis, ContentKind } from '../lib/types'
 import { watchedRanges } from '../lib/video/watched'
 import { recut } from './actions'
 import { playhead } from './playhead'
-import { getState, setState, toast, updateSettings } from './store'
+import { getState, setState, toast, updateSettings, type AppState } from './store'
 import type { Settings } from './settings'
 
 /** Clips that can be read for shot types and haven't been yet. */
@@ -69,6 +69,6 @@ export function setMixAmount(kind: ContentKind, amount: Settings['mix'][ContentK
 }
 
 /** A clip's shot-type odds at each of its analysis samples, for planning. */
-export function clipContent(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }) {
-  return contentSeries(clip.analysis, getState().content[clip.id]) ?? undefined
+export function clipContent(clip: Pick<Clip, 'id'> & { analysis: ClipAnalysis }, { content }: Pick<AppState, 'content'> = getState()) {
+  return contentSeries(clip.analysis, content[clip.id]) ?? undefined
 }

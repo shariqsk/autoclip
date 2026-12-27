@@ -11,12 +11,14 @@ export interface VfxFrame {
   hitAge: number
   /** 0–1: jumps to one on every beat and falls away. */
   beat: number
-  /** Seconds since the shot started, and until it ends. */
+  /** Seconds since what's happening in the shot started, and until it's over. */
   since: number
   left: number
+  /** The same for the shot itself. */
+  shot: [number, number]
 }
 
-export const NO_VFX: VfxFrame = { levels: VFX_IDS.map(() => 0), hitAge: 10, beat: 0, since: 10, left: 10 }
+export const NO_VFX: VfxFrame = { levels: VFX_IDS.map(() => 0), hitAge: 10, beat: 0, since: 10, left: 10, shot: [10, 10] }
 
 /** How long after a hit its effects can still be on screen. */
 export const HIT_TAIL = 0.6
@@ -28,6 +30,11 @@ const LOUD_ENOUGH = 0.55
 /** Effects tied to the person come and go this fast around a cut, in seconds. */
 const APPEAR = 0.16
 const LEAVE = 0.1
+/** An effect with a moment of its own arrives on the music, and takes its time to let go. */
+const ATTACK = 0.12
+const RELEASE = 0.5
+
+const unit = (v: number) => Math.min(1, Math.max(0, v))
 
 const NEEDS = VFX_IDS.map((id) => VFX[id].needs)
 
@@ -53,17 +60,34 @@ export function vfxAt(shot: Shot, hits: Hit[], t: number, clear: [number, number
     power = h.kind === 'drop' ? 1 : 0.7
   }
   const [from, to] = clear
-  const arrive = from > shot.start ? Math.min(1, Math.max(0, (t - from) / APPEAR)) : 1
-  const leave = to < shot.end ? Math.min(1, Math.max(0, (to - t) / LEAVE)) : 1
+  const arrive = from > shot.start ? unit((t - from) / APPEAR) : 1
+  const leave = to < shot.end ? unit((to - t) / LEAVE) : 1
+  const { cue } = shot
+  // It can't start under a transition, and one that runs to the end of the shot leaves with it.
+  const start = cue ? Math.max(cue.at, from) : from
+  const end = cue ? Math.min(cue.until, to) : to
+  const cued = !cue ? 0 : Math.min(unit((t - start) / ATTACK), end < to - 0.05 ? unit((end - t) / RELEASE) : 1)
+  const age = cue ? t - start : Infinity
   const levels = VFX_IDS.map((id, i) => {
     const amount = shot.vfx?.[id] ?? 0
     if (!amount) return 0
+    if (cue?.ids.includes(id)) {
+      if (VFX[id].trigger === 'hit') return age >= 0 && age < (HIT_LENGTH[id] ?? HIT_TAIL) ? amount : 0
+      return amount * cued * (NEEDS[i] ? leave : 1)
+    }
     if (NEEDS[i]) return amount * Math.min(arrive, leave)
     if (VFX[id].trigger === 'hold') return amount
     return hitAge < (HIT_LENGTH[id] ?? HIT_TAIL) ? amount * power : 0
   })
   // The clock starts when the shot can be seen properly, or the best of it happens under a flash.
-  return { levels, hitAge: Math.min(10, hitAge), beat: Math.min(1, beat), since: Math.max(0, t - from), left: Math.max(0, to - t) }
+  return {
+    levels,
+    hitAge: Math.min(10, age >= 0 && age < HIT_TAIL ? age : hitAge),
+    beat: Math.min(1, beat),
+    since: Math.max(0, t - start),
+    left: Math.max(0, end - t),
+    shot: [Math.max(0, t - from), Math.max(0, to - t)],
+  }
 }
 
 /** What has to be known about the person: which pixels they are, or where their body is too. */

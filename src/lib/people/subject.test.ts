@@ -11,15 +11,7 @@ const body: Body = {
     { x: 0.42, y: 0.3 },
     { x: 0.58, y: 0.3 },
   ],
-  eyes: [
-    { x: 0.48, y: 0.19 },
-    { x: 0.52, y: 0.19 },
-  ],
-  hands: [
-    { x: 0.35, y: 0.6 },
-    { x: 0.65, y: 0.6 },
-  ],
-  seen: { eyes: 1, hands: [1, 1] },
+  facing: 1,
 }
 
 const wide = { width: 1920, height: 1080, focusX: 0.5, focusY: 0.5 }

@@ -1,12 +1,16 @@
-// Packs: complete looks, directed across an edit. Each has one colour treatment, one kind of light and
-// a small set of ideas that belong together, and it says when each is used. The biggest moment gets the
-// signature; the big moments after it take turns with the rest; fast cutting is mostly left alone. An
-// effect means something because the shots around it don't have it.
+// Packs: complete looks, directed across an edit. Each has one colour treatment, one kind of light and a
+// small set of ideas that belong together. An idea is only used where the footage and the song both call
+// for it (see moments.ts), once, with room around it. An effect means something because the shots around
+// it don't have it.
 
-import type { Grade, Shot, TransitionType } from '../types'
-import type { EffectId, EffectLevels } from './catalog'
+import type { Grade, Hit, Shot, TransitionType, VfxId } from '../types'
+import { VFX, type EffectId, type EffectLevels } from './catalog'
+import { BARELY, momentsOf, type Moment, type Reason, type ShotRead } from './moments'
 
 export type PackId = 'metamorphosis' | 'divine' | 'phantom' | 'ignite' | 'neon' | 'bloom' | 'raw' | 'matchday' | 'tape' | 'clean'
+
+/** Effects that go together. The first is what it's about, and decides what kind of moment it suits. */
+export type Idea = EffectLevels
 
 export interface Pack {
   id: PackId
@@ -17,16 +21,14 @@ export interface Pack {
   tint?: string
   /** On every shot: the texture of the edit. */
   base: EffectLevels
-  /** The first shots, before anything has happened. */
-  open?: EffectLevels
-  /** The first drop. */
-  drop: EffectLevels
-  /** Turns for the moments that hold on someone. */
-  poses: EffectLevels[]
-  /** Turns for the hits in the action. */
-  action: EffectLevels[]
-  /** The last shot. */
-  close?: EffectLevels
+  /** What the edit is remembered for: on the drop if that shot suits it, or else the best moment after. */
+  signature: Idea
+  /** The rest, each for a moment of its own. */
+  ideas: Idea[]
+  /** The last shot, if it holds on someone. */
+  close?: Idea
+  /** Ways its shots open from the drop on, taking turns: part of how it cuts, not something that happens in a shot. */
+  openings?: EffectLevels[]
   transitions: TransitionType[]
 }
 
@@ -37,50 +39,43 @@ export const PACKS: Pack[] = [
     note: 'Violet dusk, a line of light, and butterflies pouring out of the drop',
     look: { grade: 'dusk', grain: 0.06, vignette: 0.35 },
     base: { push: 0.6, glow: 0.3, blur: 0.35, pulse: 0.35, shake: 0.25 },
-    drop: { butterflies: 1, outline: 0.75, flash: 0.6 },
-    poses: [{ outline: 0.85 }, { galaxy: 1 }, { butterflies: 0.8 }, { clones: 0.9 }],
-    action: [{ echo: 0.45 }, { burst: 0.5 }],
+    signature: { butterflies: 1, outline: 0.75, flash: 0.6 },
+    ideas: [{ outline: 0.85 }, { galaxy: 1 }, { clones: 0.9 }, { echo: 0.45 }, { burst: 0.5 }],
     close: { butterflies: 0.9 },
     transitions: ['stepout', 'zoom', 'butterflies', 'luma', 'whip'],
   },
   {
     id: 'divine',
     name: 'Divine',
-    note: 'Black and gold: wings, a halo, and someone turning to metal',
+    note: 'Black and gold: light behind the head, and gold in the air',
     look: { grade: 'onyx', grain: 0.08, vignette: 0.5 },
     tint: '#ffc75c',
     base: { push: 0.7, glow: 0.35, flare: 0.25, pulse: 0.2, shake: 0.2 },
-    open: { spotlight: 0.6 },
-    drop: { wings: 1, spotlight: 0.5, embers: 0.35, flash: 0.7 },
-    poses: [{ halo: 0.9, spotlight: 0.45 }, { gold: 1, spotlight: 0.7 }, { wings: 1 }],
-    action: [{ shockwave: 0.5 }, { flare: 0.7 }],
+    signature: { halo: 1, spotlight: 0.5, embers: 0.35, flash: 0.5 },
+    ideas: [{ petals: 0.8 }, { isolate: 0.8, spotlight: 0.5 }, { shockwave: 0.5 }, { flare: 0.7 }],
     close: { halo: 0.8, embers: 0.4 },
     transitions: ['stepout', 'flash', 'zoom', 'burn'],
   },
   {
     id: 'phantom',
     name: 'Phantom',
-    note: 'Cold and nearly black: crows, burning eyes, a shadow with a face',
+    note: 'Cold and nearly black: crows, and copies stepping out of the dark',
     look: { grade: 'onyx', grain: 0.14, vignette: 0.6 },
     base: { push: 0.6, pulse: 0.3, shake: 0.45, blur: 0.3 },
-    open: { smoke: 0.4 },
-    drop: { shadow: 1, eyes: 1, crows: 1 },
-    poses: [{ eyes: 1, spotlight: 0.6 }, { clones: 1 }, { crows: 0.8 }, { shadow: 1, smoke: 0.4 }],
-    action: [{ echo: 0.5 }, { eyes: 1 }, { bulge: 0.4 }],
-    close: { dust: 1 },
+    signature: { crows: 1, isolate: 0.6 },
+    ideas: [{ clones: 1 }, { spotlight: 0.8 }, { echo: 0.5 }, { bulge: 0.4 }],
+    close: { spotlight: 0.8, isolate: 0.8 },
     transitions: ['crows', 'luma', 'stepout', 'whip', 'dip'],
   },
   {
     id: 'ignite',
     name: 'Ignite',
-    note: 'Amber light and real heat: fire on their hands, then the whole room',
+    note: 'Amber light and real heat, until the whole room is burning',
     look: { grade: 'ember', grain: 0.08, vignette: 0.45 },
     base: { push: 0.5, glow: 0.25, pulse: 0.4, shake: 0.5, blur: 0.3 },
-    open: { embers: 0.3 },
-    drop: { inferno: 1, fists: 1, flash: 0.5 },
-    poses: [{ aura: 0.9, embers: 0.4 }, { inferno: 0.9 }, { eyes: 0.9, embers: 0.5 }],
-    action: [{ fists: 1 }, { shockwave: 0.6 }, { embers: 0.7 }],
-    close: { dust: 1, embers: 0.4 },
+    signature: { inferno: 1, flash: 0.5 },
+    ideas: [{ aura: 0.9, embers: 0.4 }, { shockwave: 0.6 }, { embers: 0.7 }],
+    close: { embers: 0.8, spotlight: 0.5 },
     transitions: ['burn', 'zoom', 'whip', 'stepout'],
   },
   {
@@ -89,9 +84,8 @@ export const PACKS: Pack[] = [
     note: 'Deep blue night, neon tube light, and movement that leaves a trace',
     look: { grade: 'night', grain: 0.07, vignette: 0.4 },
     base: { push: 0.5, glow: 0.45, blur: 0.6, pulse: 0.4, shake: 0.25 },
-    drop: { outline: 1, flare: 0.5, burst: 0.4 },
-    poses: [{ clones: 0.9 }, { outline: 0.9 }, { galaxy: 0.9, flare: 0.3 }],
-    action: [{ echo: 0.6 }, { flare: 0.7 }, { outline: 0.7 }],
+    signature: { outline: 1, flare: 0.5, burst: 0.4 },
+    ideas: [{ clones: 0.9 }, { galaxy: 0.9, flare: 0.3 }, { echo: 0.6 }, { flare: 0.7 }],
     close: { outline: 0.7 },
     transitions: ['zoom', 'spin', 'whip', 'push', 'stepout'],
   },
@@ -101,10 +95,8 @@ export const PACKS: Pack[] = [
     note: 'Soft light and drifting blossom, for the ones that should hurt a little',
     look: { grade: 'mist', grain: 0.08, vignette: 0.15 },
     base: { push: 0.8, glow: 0.6, leaks: 0.3, pulse: 0.1 },
-    open: { petals: 0.35 },
-    drop: { petals: 1, isolate: 0.6 },
-    poses: [{ petals: 0.7 }, { halo: 0.5 }, { butterflies: 0.6 }],
-    action: [{ petals: 0.4 }, {}],
+    signature: { petals: 1, isolate: 0.6 },
+    ideas: [{ halo: 0.5 }, { butterflies: 0.6 }],
     close: { petals: 0.9 },
     transitions: ['fade', 'luma', 'stepout', 'flash'],
   },
@@ -114,9 +106,8 @@ export const PACKS: Pack[] = [
     note: 'Colour, cuts and camera. Nothing drawn on top',
     look: { grade: 'onyx', grain: 0.1, vignette: 0.35 },
     base: { push: 0.6, pulse: 0.3, shake: 0.35, blur: 0.3 },
-    drop: { flash: 0.4, spotlight: 0.35 },
-    poses: [{}, { spotlight: 0.5 }],
-    action: [{}],
+    signature: { flash: 0.4, spotlight: 0.35 },
+    ideas: [{ spotlight: 0.5 }],
     transitions: ['stepout', 'zoom', 'whip'],
   },
   {
@@ -125,9 +116,9 @@ export const PACKS: Pack[] = [
     note: 'Shots that open out of the dark or out of the floodlights, then snap into focus',
     look: { grade: 'punch', grain: 0.05, vignette: 0.25 },
     base: { push: 0.35, pulse: 0.25, shake: 0.2, blur: 0.3 },
-    drop: { floodlight: 1, shake: 0.4 },
-    poses: [{ focus: 1 }, { blackout: 0.8 }],
-    action: [{ blackout: 1 }, { floodlight: 0.9 }, { focus: 1 }],
+    signature: {},
+    ideas: [],
+    openings: [{ floodlight: 1, shake: 0.4 }, { blackout: 1 }, { floodlight: 0.9 }, { focus: 1 }, { blackout: 0.8 }],
     transitions: [],
   },
   {
@@ -136,9 +127,8 @@ export const PACKS: Pack[] = [
     note: 'Found footage: tape colour, leaks of light, memories out of order',
     look: { grade: 'vintage', grain: 0.3, vignette: 0.4 },
     base: { push: 0.4, vhs: 0.4, leaks: 0.45, pulse: 0.15 },
-    drop: { flash: 0.6, glow: 0.5 },
-    poses: [{ glow: 0.5 }, {}],
-    action: [{}],
+    signature: { flash: 0.6, glow: 0.5 },
+    ideas: [{ glow: 0.5 }],
     transitions: ['flash', 'burn', 'fade', 'dip'],
   },
   {
@@ -147,9 +137,8 @@ export const PACKS: Pack[] = [
     note: 'Only the cuts',
     look: { grade: 'none', grain: 0, vignette: 0 },
     base: {},
-    drop: {},
-    poses: [],
-    action: [],
+    signature: {},
+    ideas: [],
     transitions: [],
   },
 ]
@@ -158,40 +147,119 @@ export const getPack = (id: PackId): Pack => PACKS.find((p) => p.id === id) ?? P
 
 /** How strongly a pack uses an effect where it uses it most. */
 export function packLevel(pack: Pack, id: EffectId): number {
-  return Math.max(0, ...[pack.base, pack.open, pack.drop, pack.close, ...pack.poses, ...pack.action].map((s) => s?.[id] ?? 0))
+  const all = [pack.base, pack.signature, pack.close, ...pack.ideas, ...(pack.openings ?? [])]
+  return Math.max(0, ...all.map((s) => s?.[id] ?? 0))
 }
 
-/** A moment needs this long on screen to carry an idea. */
-export const LONG_ENOUGH = 0.75
-/** The rest before the next one, in seconds. Someone holding the frame is worth less of a wait. */
-const REST = { poses: 1.3, action: 1.8 }
+/** Seconds of edit there are for each time an effect asked for by hand comes back. */
+const AGAIN = 12
+/** Seconds from the end of one idea to the start of the next, at least. */
+const REST = 3.5
+/** Seconds of edit there are, on average, for each idea in it. */
+const SPREAD = 5
+/** How long one stays before it lets go. */
+const STAY = 2.8
+/** Being on the drop counts for this much more. */
+const BIGGEST = 1.6
 
-/**
- * What a pack puts on each shot, by its place in the arc and what's in it. Every big moment gets a
- * different idea from the last, and the shots between them are left to breathe.
- */
-export function direct(shots: Shot[], pack: Pack): EffectLevels[] {
-  const turns = { poses: 0, action: 0 }
-  let lastAt = -Infinity
-  let dropped = false
-  return shots.map((shot, i) => {
-    const only = (scene: EffectLevels | undefined) => ({ ...pack.base, ...scene })
-    const length = shot.end - shot.start
-    if (shot.phase === 'hero' && !dropped) {
-      dropped = true
-      lastAt = shot.end
-      return only(pack.drop)
+const lead = (idea: Idea) => Object.keys(idea)[0] as EffectId | undefined
+const isVfx = (id: EffectId): id is VfxId => id in VFX
+
+/** What kinds of moment an idea answers to. Light and camera answer to anything big. */
+function suits(idea: Idea): Partial<Record<Reason, number>> {
+  const id = lead(idea)
+  return (id && isVfx(id) && VFX[id].suits) || { stare: 0.7, strike: 0.7, triumph: 0.7 }
+}
+
+/** What goes on one shot: the texture, and an idea if this is its moment. */
+export interface Scene {
+  levels: EffectLevels
+  /** The idea, and when it starts and lets go, in the edit's time. */
+  idea?: { levels: EffectLevels; at: number; until: number }
+}
+
+export interface Direction {
+  hits: Hit[]
+  reads: ShotRead[]
+  /** Effects added by hand: each gets the best moment there is for it, even if no moment is a great one. */
+  asked?: Idea[]
+}
+
+/** Put a pack's ideas where the footage and the song call for them. */
+export function direct(shots: Shot[], pack: Pack, { hits, reads, asked = [] }: Direction): Scene[] {
+  const scenes: Scene[] = shots.map(() => ({ levels: { ...pack.base } }))
+  const drop = shots.findIndex((s) => s.phase === 'hero')
+  if (pack.openings) {
+    let turn = 0
+    shots.forEach((s, i) => {
+      if (drop >= 0 && i >= drop && s.phase !== 'outro' && s.mood !== 'low')
+        Object.assign(scenes[i].levels, pack.openings![turn++ % pack.openings!.length])
+    })
+  }
+
+  const moments = momentsOf(shots, reads, hits)
+  const taken: { at: number; until: number }[] = []
+  const place = (idea: Idea, m: Pick<Moment, 'shot' | 'at'>) => {
+    const until = Math.min(shots[m.shot].end, m.at + STAY)
+    scenes[m.shot].idea = { levels: idea, at: m.at, until }
+    taken.push({ at: m.at, until })
+  }
+  const free = (m: Pick<Moment, 'shot' | 'at'>, rest = REST) =>
+    !scenes[m.shot].idea && taken.every((t) => m.at - t.until >= rest || t.at - (m.at + STAY) >= rest)
+  const best = (idea: Idea, from: Moment[]) => {
+    const fits = suits(idea)
+    let top: { m: Moment; score: number } | null = null
+    for (const m of from) {
+      const score = m.worth * (fits[m.reason] ?? 0) * (m.shot === drop ? BIGGEST : 1)
+      if (score > (top?.score ?? 0) && free(m)) top = { m, score }
     }
-    if (i === shots.length - 1 && dropped) return only(pack.close)
-    if (shot.phase === 'tease' || shot.phase === 'build') return only({})
-    if (!dropped) return only(shot.mood === 'aura' ? (pack.open ?? pack.poses[0]) : pack.open)
-    if (length < LONG_ENOUGH || shot.mood === 'low') return only({})
-    // Without a story to say who's posing, the two kinds of moment take turns.
-    const posing = shot.mood ? shot.mood !== 'fight' : shot.phase !== 'flurry' || turns.poses <= turns.action
-    const kind = shot.phase === 'hero' || posing ? 'poses' : 'action'
-    const scenes = pack[kind]
-    if (!scenes.length || shot.start - lastAt < REST[kind]) return only({})
-    lastAt = shot.end
-    return only(scenes[turns[kind]++ % scenes.length])
-  })
+    return top
+  }
+
+  const has = (idea: Idea) => Object.keys(idea).length > 0
+  const after = shots.length ? shots[shots.length - 1].end - shots[Math.max(0, drop)].start : 0
+  // What you asked for comes first. If nothing in the footage calls for it, it still gets its best chance.
+  for (const idea of asked) {
+    let placed = 0
+    while (placed < Math.max(1, Math.round(after / AGAIN))) {
+      const spot = best(idea, moments)
+      if (!spot) break
+      place(idea, spot.m)
+      placed++
+    }
+    if (!placed) {
+      const longest = shots
+        .map((s, shot) => ({ shot, at: s.start, length: Math.min(STAY, s.end - s.start) * (0.3 + reads[shot].person), s }))
+        .filter(({ s, ...m }) => (drop < 0 || m.shot >= drop) && !scenes[m.shot].idea && s.phase !== 'build')
+        .sort((a, b) => b.length - a.length)[0]
+      if (longest) place(idea, longest)
+    }
+  }
+  const signature = has(pack.signature) ? best(pack.signature, moments) : null
+  if (signature) place(pack.signature, signature.m)
+
+  let left = Math.max(1, Math.round(after / SPREAD)) - taken.length
+  const last = shots.length - 1
+  const ending =
+    pack.close && last > drop && reads[last].person * (1 - reads[last].movement) > 0.35 && shots[last].end - shots[last].start >= 1.1
+  if (ending && left > 0 && free({ shot: last, at: shots[last].start })) {
+    place(pack.close!, { shot: last, at: shots[last].start })
+    left--
+  }
+  // Each idea is used once, on the moment that wants it most.
+  const waiting = pack.ideas.filter(has)
+  while (left > 0 && waiting.length) {
+    const spots = waiting.map((idea) => ({ idea, spot: best(idea, moments) })).filter((s) => s.spot)
+    if (!spots.length) break
+    const { idea, spot } = spots.reduce((a, b) => (b.spot!.score > a.spot!.score ? b : a))
+    place(idea, spot!.m)
+    waiting.splice(waiting.indexOf(idea), 1)
+    left--
+  }
+  // Footage that never quite calls for anything still gets what the pack is known for, where it fits best.
+  if (!taken.length && has(pack.signature)) {
+    const spot = best(pack.signature, momentsOf(shots, reads, hits, BARELY))
+    if (spot) place(pack.signature, spot.m)
+  }
+  return scenes
 }

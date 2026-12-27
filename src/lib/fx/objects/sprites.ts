@@ -1,21 +1,7 @@
 // The drawings that flying things are made of, on one sheet. They're drawn light grey so any colour can
-// be laid over them, and hinged pieces (wings, feathers) grow from the left edge of their square.
+// be laid over them, and hinged pieces (wings) grow from the left edge of their square.
 
-export const SPRITES = [
-  'butterfly',
-  'moth',
-  'body',
-  'feather',
-  'petal',
-  'glow',
-  'ring',
-  'ray',
-  'crow',
-  'crowBody',
-  'flame',
-  'star',
-  'streak',
-] as const
+export const SPRITES = ['butterfly', 'moth', 'body', 'petal', 'glow', 'ring', 'crow', 'crowBody', 'star'] as const
 export type Sprite = (typeof SPRITES)[number]
 
 const CELL = 256
@@ -88,39 +74,6 @@ function butterfly(ctx: Ctx, tail: number) {
     ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fill()
   }
-}
-
-function feather(ctx: Ctx) {
-  const vane = new Path2D(
-    'M4 128 C 40 96, 150 84, 214 100 C 240 108, 252 122, 252 130 C 236 150, 180 166, 120 164 C 66 162, 30 146, 4 128 Z',
-  )
-  const fill = ctx.createLinearGradient(0, 84, 0, 168)
-  fill.addColorStop(0, grey(1))
-  fill.addColorStop(0.5, grey(0.86))
-  fill.addColorStop(1, grey(0.55))
-  ctx.fillStyle = fill
-  ctx.fill(vane)
-  ctx.save()
-  ctx.clip(vane)
-  // Barbs sweep back from the shaft, with a few splits where they've parted.
-  for (let i = 0; i < 64; i++) {
-    const x = 10 + i * 3.9
-    ctx.strokeStyle = grey(i % 9 === 4 ? 0.3 : 0.62, i % 9 === 4 ? 0.65 : 0.4)
-    ctx.lineWidth = i % 9 === 4 ? 2 : 1.1
-    for (const side of [-1, 1]) {
-      ctx.beginPath()
-      ctx.moveTo(x, 128)
-      ctx.quadraticCurveTo(x + 14, 128 + side * 16, x + 38, 128 + side * 46)
-      ctx.stroke()
-    }
-  }
-  ctx.restore()
-  ctx.strokeStyle = grey(0.95)
-  ctx.lineWidth = 3
-  ctx.beginPath()
-  ctx.moveTo(2, 128)
-  ctx.quadraticCurveTo(130, 120, 248, 129)
-  ctx.stroke()
 }
 
 function petal(ctx: Ctx) {
@@ -211,7 +164,6 @@ const DRAW: Record<Sprite, (ctx: Ctx) => void> = {
       ctx.stroke()
     }
   },
-  feather,
   petal,
   glow(ctx) {
     const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 126)
@@ -230,10 +182,8 @@ const DRAW: Record<Sprite, (ctx: Ctx) => void> = {
     ctx.strokeStyle = grey(1)
     ctx.shadowColor = grey(1)
     for (const [r, w, blur] of [
-      [96, 7, 26],
-      [96, 5, 8],
-      [80, 1.6, 4],
-      [108, 1.4, 4],
+      [96, 3, 24],
+      [96, 2.5, 6],
     ]) {
       ctx.lineWidth = w
       ctx.shadowBlur = blur
@@ -241,29 +191,6 @@ const DRAW: Record<Sprite, (ctx: Ctx) => void> = {
       ctx.arc(128, 128, r, 0, Math.PI * 2)
       ctx.stroke()
     }
-    ctx.shadowBlur = 5
-    ctx.lineWidth = 2.4
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * Math.PI * 2
-      const [from, to] = i % 3 ? [84, 89] : [83, 104]
-      ctx.beginPath()
-      ctx.moveTo(128 + Math.cos(a) * from, 128 + Math.sin(a) * from)
-      ctx.lineTo(128 + Math.cos(a) * to, 128 + Math.sin(a) * to)
-      ctx.stroke()
-    }
-  },
-  ray(ctx) {
-    const g = ctx.createLinearGradient(0, 0, CELL, 0)
-    g.addColorStop(0, grey(1, 0.9))
-    g.addColorStop(1, grey(1, 0))
-    ctx.fillStyle = g
-    ctx.filter = 'blur(3px)'
-    ctx.beginPath()
-    ctx.moveTo(4, 128)
-    ctx.lineTo(252, 104)
-    ctx.lineTo(252, 152)
-    ctx.closePath()
-    ctx.fill()
   },
   crow,
   crowBody(ctx) {
@@ -283,19 +210,6 @@ const DRAW: Record<Sprite, (ctx: Ctx) => void> = {
     ctx.lineTo(146, 184)
     ctx.fill()
   },
-  flame(ctx) {
-    ctx.filter = 'blur(9px)'
-    const g = ctx.createRadialGradient(128, 158, 4, 128, 150, 92)
-    g.addColorStop(0, grey(1, 1))
-    g.addColorStop(0.5, grey(0.85, 0.75))
-    g.addColorStop(1, grey(0.5, 0))
-    ctx.fillStyle = g
-    ctx.fill(
-      new Path2D(
-        'M128 22 C 150 74, 206 110, 200 168 C 194 216, 160 236, 128 236 C 96 236, 58 214, 56 166 C 54 126, 92 104, 100 76 C 108 96, 116 60, 128 22 Z',
-      ),
-    )
-  },
   star(ctx) {
     DRAW.glow(ctx)
     ctx.fillStyle = grey(1)
@@ -308,16 +222,6 @@ const DRAW: Record<Sprite, (ctx: Ctx) => void> = {
       ctx.ellipse(128, 128, rx, ry, 0, 0, Math.PI * 2)
       ctx.fill()
     }
-  },
-  streak(ctx) {
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-    g.addColorStop(0, grey(1, 1))
-    g.addColorStop(0.25, grey(1, 0.4))
-    g.addColorStop(1, grey(1, 0))
-    ctx.fillStyle = g
-    ctx.translate(128, 128)
-    ctx.scale(126, 16)
-    ctx.fillRect(-1, -1, 2, 2)
   },
 }
 

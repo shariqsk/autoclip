@@ -21,6 +21,8 @@ export interface Quad {
   light: number
   /** 0–1 out of focus. */
   blur: number
+  /** How fast it's crossing the frame, in frame heights a second: quick things smear, as they do on film. */
+  moving?: [number, number]
 }
 
 export interface Scene {
@@ -38,8 +40,8 @@ export interface Scene {
   scale: number
   /** The effect colour you chose, or null for each thing's own. */
   tint: Colour | null
-  /** Where the hands and eyes have been lately, newest first. */
-  trail: { ago: number; body: Body }[]
+  /** Where the person's back was, and how big they were, when something left them; null if nobody was found. */
+  from: (born: number) => (Point & { scale: number }) | null
   /** Behind the person, and in front of them. */
   back: Quad[]
   front: Quad[]
@@ -93,11 +95,18 @@ export function hinged(name: Sprite, from: Point, right: [number, number], up: [
   }
 }
 
-/** Where things come from: behind the shoulders, or the middle of the frame if there's nobody. */
-export function origin(scene: Scene): Point {
-  const { body, aspect } = scene
-  return body ? { x: mix(body.neck.x, body.hips.x, 0.3), y: mix(body.neck.y, body.hips.y, 0.3) } : { x: aspect / 2, y: 0.45 }
-}
+/** Behind the shoulders. */
+export const backOf = (b: Body): Point => ({ x: mix(b.neck.x, b.hips.x, 0.3), y: mix(b.neck.y, b.hips.y, 0.3) })
+
+/** Shoulders to hips in frame heights, kept to sizes a person can sensibly be. */
+export const torso = (b: Body) => Math.min(0.5, Math.max(0.08, Math.hypot(b.neck.x - b.hips.x, b.neck.y - b.hips.y)))
+
+/**
+ * Where something born at a given moment left from, or the middle of the frame if there was nobody. It
+ * flies on from there on its own: held to where the person is now, it would jerk with their every move.
+ */
+export const origin = (scene: Scene, born: number): Point & { scale: number } =>
+  scene.from(born) ?? { x: scene.aspect / 2, y: 0.45, scale: scene.scale }
 
 /**
  * A burst as the shot starts, then a steady stream: calls `each` for everything in the air, with its

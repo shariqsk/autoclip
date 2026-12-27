@@ -35,6 +35,10 @@ const inputs = (captions: Partial<typeof DEFAULT_SETTINGS.captions>, intensity =
   settings: { ...DEFAULT_SETTINGS, intensity, captions: { ...DEFAULT_SETTINGS.captions, ...captions } },
   words: null,
   fileCaptions: null,
+  clips: [],
+  faces: {},
+  people: [],
+  content: {},
   song: { name: 'demo', file: null, buffer: null, analysis: song, status: 'ready' as const, progress: 1, stage: '' },
 })
 

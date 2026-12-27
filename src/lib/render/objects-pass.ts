@@ -41,8 +41,28 @@ void main() {
 
 const FLOATS = 16
 const ATTRIBUTES = ['aPos', 'aAxes', 'aPlace', 'aCell', 'aColour']
+/** How long the shutter is open, in seconds, and how far something moves in that time before it smears. */
+const SHUTTER = 1 / 60
+const SHARP = 0.003
+/** The furthest a smear reaches, as a share of the thing's size: past this its copies come apart. */
+const REACH = 0.3
+/** How many times a smeared thing is drawn along its way. */
+const SMEAR = [-0.5, 0, 0.5]
 /** A texture unit the compositor doesn't use. */
 const SCRATCH = 13
+
+/** Motion blur: a quick thing drawn a few times along the way it's going, fainter each time. */
+function smeared(quads: Quad[]): Quad[] {
+  return quads.flatMap((q) => {
+    const [x, y] = q.moving ?? [0, 0]
+    const far = Math.hypot(x, y) * SHUTTER
+    if (far < SHARP) return [q]
+    const open = SHUTTER * Math.min(1, (REACH * Math.hypot(...q.up)) / far)
+    // Laid over each other they come out about as solid as the one they stand for.
+    const alpha = 1 - (1 - 0.96 * q.alpha) ** (1 / SMEAR.length)
+    return SMEAR.map((k) => ({ ...q, x: q.x + x * open * k, y: q.y + y * open * k, alpha }))
+  })
+}
 
 export class ObjectsPass {
   private gl: WebGL2RenderingContext
@@ -104,8 +124,9 @@ export class ObjectsPass {
       gl.uniform1i(this.program.u('uSheet'), SCRATCH)
       gl.uniform1f(this.program.u('uAspect'), width / height)
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
-      gl.bufferData(gl.ARRAY_BUFFER, this.pack(quads), gl.DYNAMIC_DRAW)
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, quads.length)
+      const drawn = smeared(quads)
+      gl.bufferData(gl.ARRAY_BUFFER, this.pack(drawn), gl.DYNAMIC_DRAW)
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, drawn.length)
     })
     gl.disable(gl.BLEND)
     gl.bindVertexArray(null)

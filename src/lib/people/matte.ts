@@ -1,6 +1,6 @@
 // Finding the person in a frame, so things can sit behind them, wrap around them and stick to them.
 // MediaPipe's selfie segmenter says which pixels are a person, and its pose landmarker where their
-// shoulders, eyes and hands are. Both run on the GPU in a few milliseconds a frame. Loaded the first
+// shoulders and head are. Both run on the GPU in a few milliseconds a frame. Loaded the first
 // time they're needed; everything stays on this device.
 
 import type { ImageSegmenter, NormalizedLandmark, PoseLandmarker } from '@mediapipe/tasks-vision'

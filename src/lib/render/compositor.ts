@@ -5,6 +5,7 @@
 import type { FrameFx } from '../edit/timeline'
 import { VFX_IDS } from '../fx/catalog'
 import { OBJECTS, SWARMS, type Scene } from '../fx/objects'
+import { backOf, torso } from '../fx/objects/scene'
 import type { FitMode, Grade, TransitionType } from '../types'
 import { mapBody, type Body } from '../people/body'
 import type { Subject } from '../people/subject'
@@ -32,6 +33,11 @@ export interface LayerInput {
   motion?: number
   /** Which shot this frame belongs to: motion blur never carries across a cut. */
   key?: string
+  /**
+   * Which frame of the footage this is. The picture and the person in it are read together, once per
+   * frame, so what's drawn around them always belongs to the picture it's drawn on. Absent when unknown.
+   */
+  frame?: number
 }
 
 export interface Look {
@@ -191,8 +197,6 @@ const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2)
 /** The shader's textures, in the order of their units. */
 const SAMPLERS = ['uA', 'uB', 'uCaption', 'uPrev', 'uMatte', 'uBehind', 'uHalo', 'uObjectsBack', 'uObjectsFront']
 const unitOf = (sampler: string) => SAMPLERS.indexOf(sampler)
-/** How far back trails of light and fire reach, in seconds. */
-const TRAIL = 0.5
 /** Where the one vertex attribute lives, in both programs. */
 const POSITION = 0
 
@@ -219,7 +223,11 @@ export class Compositor {
   private subject: Subject | null = null
   private mask: PersonMask | null = null
   private objects: ObjectsPass | null = null
-  private bodies: { time: number; body: Body }[] = []
+  /** The pictures in the first two textures, so a frame that's still showing isn't sent again. */
+  private uploaded: (Pick<LayerInput, 'key' | 'frame'> | null)[] = [null, null]
+  /** Where the person has been since the effects on this shot began, in the picture's own terms. */
+  private path: { since: number; body: Body }[] = []
+  private pathOf: string | undefined
   private last: { key?: string; time: number; width: number; height: number; kept: boolean } | null = null
 
   /** Set when a frame had to be drawn without its effects because their shader is still being built. */
@@ -361,20 +369,28 @@ export class Compositor {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
   }
 
+  /** Put a layer's picture in its texture, unless it's there already. */
+  private show(unit: 0 | 1, { source, key, frame }: LayerInput) {
+    const there = this.uploaded[unit]
+    if (there && frame !== undefined && there.frame === frame && there.key === key) return
+    this.upload(unit, source, true, false)
+    this.uploaded[unit] = { key, frame }
+  }
+
   render(input: RenderInput) {
     const gl = this.gl
     const { width, height } = this.canvas
     const dressed = !!input.transition || input.fx.vfx.levels.some((v) => v > 0)
     this.unfinished = dressed && !this.patient && !this.ready
-    if (input.a) this.upload(0, input.a.source, true, false)
-    if (input.b) this.upload(1, input.b.source, true, false)
+    if (input.a) this.show(0, input.a)
+    if (input.b) this.show(1, input.b)
     const step = this.sinceLast(input)
     const subject = !input.transition || holdsPerson(input.transition.type) ? this.subject : null
     if (subject && input.a) {
       this.mask ??= new PersonMask(gl)
-      this.mask.update(subject, input.a, step, { matte: unitOf('uMatte'), halo: unitOf('uHalo') })
+      this.mask.update(subject, input.a, { matte: unitOf('uMatte'), halo: unitOf('uHalo') })
     }
-    const scene = this.unfinished ? null : this.stage(input, subject, step)
+    const scene = this.unfinished ? null : this.stage(input, subject)
     if (scene) {
       this.objects ??= new ObjectsPass(gl)
       this.objects.draw(scene.back, scene.front, width, height, { back: unitOf('uObjectsBack'), front: unitOf('uObjectsFront') })
@@ -444,6 +460,7 @@ export class Compositor {
     gl.uniform1f(this.u('uBeat'), fx.vfx.beat)
     gl.uniform1f(this.u('uSince'), fx.vfx.since)
     gl.uniform1f(this.u('uLeft'), fx.vfx.left)
+    gl.uniform2f(this.u('uShot'), ...fx.vfx.shot)
     const tint = input.look.tint
     gl.uniform1i(this.u('uHasTint'), tint ? 1 : 0)
     if (tint) gl.uniform3fv(this.u('uTint'), rgbOf(tint))
@@ -460,17 +477,15 @@ export class Compositor {
   }
 
   /** Everything flying around the person this instant, or null when nothing is. */
-  private stage({ a, fx, look, time, transition }: RenderInput, subject: Subject | null, step: number): Scene | null {
+  private stage({ a, fx, look, time, transition }: RenderInput, subject: Subject | null): Scene | null {
     const { width, height } = this.canvas
     const aspect = width / height
     const place = a && toFrame(a, { fit: look.fit, aspect, zoom: 1 + fx.zoom })
     const body = subject?.body && place ? mapBody(subject.body, place) : null
-    // Trails follow where the hands and eyes were, so remember that whether or not they're lit yet.
-    if (!step) this.bodies = []
-    if (body) this.bodies.unshift({ time, body })
-    this.bodies = this.bodies.filter((b) => time - b.time < TRAIL)
+    const { since } = fx.vfx
+    this.follow(subject?.body ?? null, since, a?.key)
 
-    const { levels, since, beat } = fx.vfx
+    const { levels, beat } = fx.vfx
     const on = OBJECTS.filter(([id]) => levels[VFX_IDS.indexOf(id)] > 0.005)
     const swarm = transition && SWARMS[transition.type]
     if ((!on.length && !swarm) || !a) return null
@@ -480,15 +495,26 @@ export class Compositor {
       beat,
       aspect,
       body,
-      scale: body ? Math.min(0.5, Math.max(0.08, Math.hypot(body.neck.x - body.hips.x, body.neck.y - body.hips.y))) : 0.25,
+      scale: body ? torso(body) : 0.25,
+      from: (born) => {
+        const then = this.path.findLast((p) => p.since <= born) ?? this.path[0]
+        const was = then && place ? mapBody(then.body, place) : null
+        return was && { ...backOf(was), scale: torso(was) }
+      },
       tint: look.tint ? (rgbOf(look.tint) as [number, number, number]) : null,
-      trail: this.bodies.map((b) => ({ ago: time - b.time, body: b.body })),
       back: [],
       front: [],
     }
     for (const [id, draw] of on) draw(scene, levels[VFX_IDS.indexOf(id)] * (subject ? subject.presence : 0))
     if (swarm) swarm(scene, transition.progress)
     return scene
+  }
+
+  /** Remember where the person was, a few times a second: things that left them then came from there. */
+  private follow(body: Body | null, since: number, key?: string) {
+    if (since <= 0 || key !== this.pathOf || since < (this.path.at(-1)?.since ?? 0)) this.path = []
+    this.pathOf = key
+    if (body && since - (this.path.at(-1)?.since ?? -Infinity) >= 0.1) this.path.push({ since, body })
   }
 
   /**

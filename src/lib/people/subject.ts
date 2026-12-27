@@ -20,8 +20,10 @@ export interface Subject {
   body: Body | null
   /** 0–1: rises when someone is found and falls when they're gone, so effects fade instead of popping. */
   presence: number
-  /** Whether this carries straight on from the last frame. */
-  continues: boolean
+  /** Seconds since the look before this one, or 0 when this doesn't carry on from it. */
+  dt: number
+  /** Goes up with each look: the same number means nothing has changed. */
+  look: number
 }
 
 export interface Sight {
@@ -32,6 +34,8 @@ export interface Sight {
   focusY: number
   /** Which shot this is: nothing carries over from another. */
   key?: string
+  /** Which frame of the footage this is, when that's known: each one is looked at once. */
+  frame?: number
 }
 
 /** Room around what's on screen, so shakes and the edges of an effect stay inside the matte. */
@@ -40,9 +44,6 @@ const MARGIN = 1.12
 const LOOK_AT = 384
 /** How long the last good cut-out stands in when the person drops out of one. */
 const HOLD = 0.25
-
-/** Seconds between looks. */
-const LOOK_EVERY = 0.9 / 30
 
 const WHOLE: Region = { x: 0, y: 0, width: 1, height: 1 }
 
@@ -71,16 +72,28 @@ const coverage = ({ data }: Matte) => {
   return n / (data.length / 7)
 }
 
+interface Look extends Pick<Sight, 'key' | 'frame'> {
+  time: number
+  subject: Subject
+  area: number
+  /** When the cut-out was last a good one. */
+  goodAt: number
+  /** Whether the body comes from the pose model, and whether it was asked this time. */
+  posed: boolean
+  looked: boolean
+}
+
 export class SubjectTracker {
   private canvas: OffscreenCanvas | null = null
-  private last: { key?: string; time: number; subject: Subject; area: number; goodAt: number; posed: boolean; looked: boolean } | null =
-    null
+  private last: Look | null = null
+  private looks = 0
 
   /** Find the person in this frame. Null until the models are loaded. */
   track(sight: Sight, view: { fit: FitMode; aspect: number }, time: number, wants: { pose: boolean }): Subject | null {
-    const last = this.last && this.last.key === sight.key && time >= this.last.time && time - this.last.time < 0.25 ? this.last : null
-    // Footage rarely has more frames than this, and looking is the slow part.
-    if (last && time - last.time < LOOK_EVERY && (!wants.pose || last.looked)) return { ...last.subject, continues: true }
+    const before = this.last?.key === sight.key ? this.last : null
+    // A frame that's still showing has nothing new in it.
+    if (before && sight.frame !== undefined && before.frame === sight.frame && (!wants.pose || before.looked)) return before.subject
+    const last = before && time >= before.time && time - before.time < 0.25 ? before : null
     const dt = last ? time - last.time : 0
     const region = regionOf(sight, view.fit, view.aspect)
     const picture = this.crop(sight, region)
@@ -116,10 +129,10 @@ export class SubjectTracker {
     }
 
     const there = Math.min(1, Math.max(0, (area - 0.008) / 0.02))
-    const before = last?.subject.presence ?? there
-    const presence = before + (there - before) * (1 - Math.exp(-dt / (there > before ? 0.08 : 0.2)))
-    const subject: Subject = { ...shown, body, presence, continues: !!last }
-    this.last = { key: sight.key, time, subject, area, goodAt, posed, looked: wants.pose }
+    const was = last?.subject.presence ?? there
+    const presence = was + (there - was) * (1 - Math.exp(-dt / (there > was ? 0.08 : 0.2)))
+    const subject: Subject = { ...shown, body, presence, dt, look: ++this.looks }
+    this.last = { key: sight.key, frame: sight.frame, time, subject, area, goodAt, posed, looked: wants.pose }
     return subject
   }
 

@@ -240,6 +240,7 @@ export class PreviewEngine {
         focusY: 0.5,
         zoom: layerZoom(layer, fit, clip.kind),
         key: layer.shot.id,
+        frame: 0,
       }
     }
     const cue = this.cue(clip, layer)
@@ -260,6 +261,7 @@ export class PreviewEngine {
       zoom: layerZoom(layer, fit, clip.kind),
       motion: motionAt(clip.analysis, layer.srcTime),
       key: layer.shot.id,
+      frame: this.decks.frame(cue),
     }
   }
 

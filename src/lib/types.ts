@@ -146,18 +146,12 @@ export type VfxId =
   | 'burst'
   | 'bulge'
   | 'butterflies'
-  | 'wings'
   | 'crows'
   | 'petals'
   | 'halo'
-  | 'eyes'
-  | 'fists'
   | 'aura'
   | 'outline'
   | 'clones'
-  | 'gold'
-  | 'shadow'
-  | 'dust'
   | 'galaxy'
   | 'inferno'
   | 'spotlight'
@@ -223,6 +217,8 @@ export interface Shot {
   fxByHand?: boolean
   /** Visual effects, 0–1. In a plan, only the ones set by hand; in a rendered plan, all of them. */
   vfx?: Partial<Record<VfxId, number>>
+  /** In a rendered plan: which of those happen at a moment in the shot instead of all through it, and when. */
+  cue?: { ids: VfxId[]; at: number; until: number }
   /** The beat-sync reason, shown in the director's view. */
   reason: string
   /** Locked shots survive a remix. */

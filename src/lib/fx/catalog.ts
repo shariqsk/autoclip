@@ -3,6 +3,7 @@
 // effect is one entry here and its few lines of GLSL in render/shader-vfx.ts.
 
 import type { ShotFx, ShotPhase, VfxId } from '../types'
+import type { Reason } from './moments'
 
 export type EffectGroup = 'summon' | 'transform' | 'world' | 'hits' | 'air' | 'screen' | 'light'
 
@@ -32,10 +33,15 @@ interface EffectBase {
 
 export interface Vfx extends EffectBase {
   phases: PhaseWeights
-  /** 'hit' fires on drops, bar lines and cuts and dies away; 'hold' stays up for the whole shot. */
-  trigger: 'hit' | 'hold'
-  /** Needs the person cut out of the frame, or their shoulders, eyes and hands found as well. */
+  /** 'hit' fires on drops, bar lines and cuts and dies away; 'hold' stays up; 'cut' is a way into the shot. */
+  trigger: 'hit' | 'hold' | 'cut'
+  /** Needs the person cut out of the frame, or their shoulders and head found as well. */
   needs?: 'matte' | 'pose'
+  /**
+   * What has to be happening in the footage for it to make sense, and how well each suits it, 0–1. An
+   * effect with none is a texture or weather, which doesn't need a reason.
+   */
+  suits?: Partial<Record<Reason, number>>
   /** Its own colour, which the effect colour replaces. */
   tint?: string
 }
@@ -56,26 +62,33 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'hits',
     phases: LOUD,
     trigger: 'hit',
+    suits: { strike: 1 },
   },
-  burst: { name: 'Zoom burst', note: 'The picture streaks out from the centre', group: 'hits', phases: LOUD, trigger: 'hit' },
-  bulge: { name: 'Lens punch', note: 'The lens bulges toward you and snaps back', group: 'hits', phases: LOUD, trigger: 'hit' },
+  burst: {
+    name: 'Zoom burst',
+    note: 'The picture streaks out from the centre',
+    group: 'hits',
+    phases: LOUD,
+    trigger: 'hit',
+    suits: { strike: 1 },
+  },
+  bulge: {
+    name: 'Lens punch',
+    note: 'The lens bulges toward you and snaps back',
+    group: 'hits',
+    phases: LOUD,
+    trigger: 'hit',
+    suits: { strike: 1 },
+  },
   butterflies: {
     name: 'Butterflies',
     note: 'Glowing butterflies pour out from behind their back',
     group: 'summon',
     phases: POSES,
     trigger: 'hold',
+    suits: { stare: 1, triumph: 0.8, quiet: 0.7 },
     needs: 'matte',
     tint: '#338cff',
-  },
-  wings: {
-    name: 'Wings',
-    note: 'Feathered wings unfold from their shoulders',
-    group: 'summon',
-    phases: RARE,
-    trigger: 'hold',
-    needs: 'pose',
-    tint: '#fffaf0',
   },
   crows: {
     name: 'Crows',
@@ -83,6 +96,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'summon',
     phases: POSES,
     trigger: 'hold',
+    suits: { stare: 1, quiet: 0.5 },
     needs: 'matte',
   },
   petals: {
@@ -91,6 +105,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'summon',
     phases: EVERYWHERE,
     trigger: 'hold',
+    suits: { quiet: 1, stare: 0.8, triumph: 0.8 },
     needs: 'matte',
     tint: '#ff9ec2',
   },
@@ -100,26 +115,9 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'summon',
     phases: { ...RARE, intro: 0.7 },
     trigger: 'hold',
+    suits: { stare: 1, quiet: 0.8, triumph: 0.6 },
     needs: 'pose',
     tint: '#ffc75c',
-  },
-  eyes: {
-    name: 'Burning eyes',
-    note: 'Their eyes light up and leave trails as they turn',
-    group: 'summon',
-    phases: EVERYWHERE,
-    trigger: 'hold',
-    needs: 'pose',
-    tint: '#ff1a14',
-  },
-  fists: {
-    name: 'Fists of fire',
-    note: 'Their hands burn, and every punch drags the flames along',
-    group: 'summon',
-    phases: { ...EVERYWHERE, intro: 0.6 },
-    trigger: 'hold',
-    needs: 'pose',
-    tint: '#ff5c0f',
   },
   aura: {
     name: 'Aura',
@@ -127,6 +125,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'transform',
     phases: { intro: 0.8, build: 0.4, hero: 1, flurry: 0.6, ride: 0.7, outro: 0.8 },
     trigger: 'hold',
+    suits: { stare: 1 },
     needs: 'matte',
     tint: '#ff991a',
   },
@@ -136,6 +135,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'transform',
     phases: { intro: 0.6, build: 0.5, hero: 1, flurry: 0.8, ride: 0.8, outro: 0.8 },
     trigger: 'hold',
+    suits: { stare: 1 },
     needs: 'matte',
     tint: '#40a6ff',
   },
@@ -145,35 +145,9 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'transform',
     phases: RARE,
     trigger: 'hold',
+    suits: { stare: 1 },
     needs: 'matte',
     tint: '#739eff',
-  },
-  gold: {
-    name: 'Gold statue',
-    note: 'They turn to polished metal from the ground up',
-    group: 'transform',
-    phases: RARE,
-    trigger: 'hold',
-    needs: 'matte',
-    tint: '#ffb838',
-  },
-  shadow: {
-    name: 'Shadow form',
-    note: 'They go black, with smoke pouring off them',
-    group: 'transform',
-    phases: { ...RARE, intro: 0.8 },
-    trigger: 'hold',
-    needs: 'matte',
-    tint: '#8c9ed9',
-  },
-  dust: {
-    name: 'Dust',
-    note: 'They gather out of burning dust, and blow away at the end',
-    group: 'transform',
-    phases: { hero: 1, outro: 1 },
-    trigger: 'hold',
-    needs: 'matte',
-    tint: '#ff9e47',
   },
   galaxy: {
     name: 'Galaxy',
@@ -181,6 +155,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'world',
     phases: RARE,
     trigger: 'hold',
+    suits: { stare: 1, quiet: 0.8 },
     needs: 'matte',
     tint: '#6b3df2',
   },
@@ -190,6 +165,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'world',
     phases: { ...RARE, flurry: 0.6 },
     trigger: 'hold',
+    suits: { stare: 1 },
     needs: 'matte',
     tint: '#ff5c0d',
   },
@@ -199,6 +175,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'world',
     phases: { intro: 1, hero: 0.8, ride: 0.6, outro: 1 },
     trigger: 'hold',
+    suits: { stare: 1, quiet: 0.8 },
     needs: 'matte',
   },
   isolate: {
@@ -207,6 +184,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'world',
     phases: EVERYWHERE,
     trigger: 'hold',
+    suits: { stare: 0.9, quiet: 1 },
     needs: 'matte',
   },
   lightning: {
@@ -215,6 +193,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'air',
     phases: { tease: 0.6, build: 0.7, hero: 1, flurry: 0.6 },
     trigger: 'hold',
+    suits: { strike: 1, stare: 0.5 },
     tint: '#8fb8ff',
   },
   embers: {
@@ -233,6 +212,7 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'light',
     phases: { ...EVERYWHERE, intro: 0.5, outro: 0.5 },
     trigger: 'hold',
+    suits: { strike: 1 },
   },
   flare: {
     name: 'Anamorphic flare',
@@ -249,22 +229,23 @@ export const VFX: Record<VfxId, Vfx> = {
     group: 'screen',
     phases: { build: 1, flurry: 0.7 },
     trigger: 'hold',
+    suits: { stare: 0.8 },
   },
   floodlight: {
     name: 'Floodlight',
     note: 'The shot opens blown out and settles into the picture',
     group: 'light',
     phases: CUTS,
-    trigger: 'hold',
+    trigger: 'cut',
   },
   blackout: {
     name: 'Blackout',
     note: 'Only the brightest parts show, then the rest comes up out of the dark',
     group: 'light',
     phases: CUTS,
-    trigger: 'hold',
+    trigger: 'cut',
   },
-  focus: { name: 'Focus snap', note: 'The shot starts soft and snaps sharp', group: 'light', phases: CUTS, trigger: 'hold' },
+  focus: { name: 'Focus snap', note: 'The shot starts soft and snaps sharp', group: 'light', phases: CUTS, trigger: 'cut' },
 }
 
 /** In shader order: an effect's place here is its slot in the shader's level array. */

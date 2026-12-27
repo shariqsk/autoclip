@@ -99,6 +99,7 @@ export class PersonMask {
   private mattes: [Target, Target]
   private soft: [Target, Target, Target]
   private lastRegion: Region | null = null
+  private look = 0
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl
@@ -110,12 +111,18 @@ export class PersonMask {
   }
 
   /**
-   * Work out the matte for the picture in texture unit 0, `dt` seconds after the last one (0 when it
-   * doesn't carry on from it), and leave it in unit `matte` with its blurs in unit `halo`.
+   * Work out the matte for the picture in texture unit 0, and leave it in unit `matte` with its blurs in
+   * unit `halo`. A frame that's still showing keeps the one it has.
    */
-  update(subject: Subject, picture: { width: number; height: number }, dt: number, units: { matte: number; halo: number }) {
+  update(subject: Subject, picture: { width: number; height: number }, units: { matte: number; halo: number }) {
     const gl = this.gl
-    const { region, matte } = subject
+    const { region, matte, dt } = subject
+    if (subject.look === this.look) {
+      this.mattes[0].bind(units.matte)
+      this.soft[1].bind(units.halo)
+      return
+    }
+    this.look = subject.look
     const [unitA, unitB, spare] = SCRATCH
     const aspect = (region.width * picture.width) / (region.height * picture.height)
     const size = (rows: number) => [Math.max(8, Math.round(Math.min(2, aspect) * rows)), rows] as const
@@ -136,7 +143,7 @@ export class PersonMask {
       gl.texParameteri(gl.TEXTURE_2D, name, value)
 
     const [next, last] = [this.mattes[1], this.mattes[0]]
-    const keep = dt > 0 && this.lastRegion && subject.continues && last.width ? Math.pow(KEEP, dt * 30) : 0
+    const keep = dt > 0 && this.lastRegion && last.width ? Math.pow(KEEP, dt * 30) : 0
     const flipped = (r: Region) => [r.x, 1 - r.y - r.height, r.width, r.height] as const
     next.begin(...size(ROWS), spare)
     last.bind(unitB)

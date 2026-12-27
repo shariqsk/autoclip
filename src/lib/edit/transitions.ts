@@ -1,6 +1,7 @@
 // Swapping the transitions of a finished edit for the ones you've picked, without moving a cut.
 
-import type { EditPlan, Shot, ShotPhase, TransitionType } from '../types'
+import { UNREAD, type ShotRead } from '../fx/moments'
+import type { EditPlan, Hit, Shot, ShotPhase, Transition, TransitionType } from '../types'
 import type { StylePreset } from './presets'
 import { createRng } from './rng'
 
@@ -21,7 +22,7 @@ export const PICKABLE: TransitionType[] = [
   'dip',
 ]
 
-/** Transitions that didn't earn their place, and what an edit that used one gets now. */
+/** Transitions that no longer exist, and what a saved edit that used one gets now. */
 const RETIRED: Record<string, TransitionType> = { slices: 'whip', iris: 'stepout', pixels: 'zoom', liquid: 'luma', shatter: 'glitch' }
 
 /** A saved transition by the name it has today. */
@@ -33,8 +34,8 @@ export function styleTransitions(style: StylePreset): TransitionType[] {
   return PICKABLE.filter((t) => used.includes(t))
 }
 
-/** How often a cut becomes a transition in each part of the arc. Builds and cold opens stay hard cuts. */
-const RATE: Partial<Record<ShotPhase, number>> = { intro: 0.8, hero: 1, flurry: 0.45, ride: 0.6, outro: 1 }
+/** How often a cut may become a transition in each part of the arc. Builds and cold opens stay hard cuts. */
+const RATE: Partial<Record<ShotPhase, number>> = { intro: 0.6, hero: 1, flurry: 0.35, ride: 0.5, outro: 1 }
 
 /** Transitions that need longer than a whip pan to read, relative to it. */
 const LENGTH: Partial<Record<TransitionType, number>> = {
@@ -71,23 +72,111 @@ export function sameMoment(a: { source: string; at: number }, b: { source: strin
   return a.source === b.source && Math.abs(a.at - b.at) < SAME_MOMENT
 }
 
-/** The edit's shots with their transitions drawn from `pool`. Ones set by hand and locked shots stay. */
-export function chooseTransitions(plan: EditPlan, pool: TransitionType[]): Shot[] {
-  const picks = pool.filter((t) => t !== 'cut')
+/** What a transition has to go on: the shots either side, and the music where they meet. */
+interface Join {
+  out: ShotRead
+  into: ShotRead
+  /** 0–1: how hard the music lands on the cut. */
+  hit: number
+  /** The edit moves on to another part, or another mood. */
+  turn: boolean
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+const moving = (v: number) => clamp01((v - 0.1) / 0.4)
+const still = (v: number) => clamp01((0.7 - v) / 0.45)
+/** Loud enough for something that jumps out of the cut. */
+const loud = (hit: number) => 0.3 + 0.7 * hit
+
+/** Why each transition would be there, 0–1. The movement in the pictures carries it, or nothing does. */
+const REASONS: Record<Exclude<TransitionType, 'cut' | 'panels'>, (j: Join) => number> = {
+  // The frame is thrown the way the shots are already going.
+  whip: ({ out, into, hit }) => Math.min(moving(out.movement), moving(into.movement)) * loud(hit),
+  push: ({ out, into, hit }) => 0.9 * Math.min(moving(out.movement), moving(into.movement)) * loud(hit),
+  spin: ({ out, into, hit }) => Math.min(moving(out.movement), Math.max(into.fits.strike, 0.8 * moving(into.movement))) * loud(hit),
+  zoom: ({ out, into, hit }) => Math.max(into.fits.strike, 0.75 * moving(into.movement), 0.6 * out.fits.strike) * loud(hit),
+  glitch: ({ out, into, hit }) => Math.max(into.fits.strike, out.fits.strike) * hit,
+  // Somebody has to be there to walk out of the shot.
+  stepout: ({ out, hit }) => 1.1 * out.person * loud(hit),
+  // They leave from someone, and land on someone worth stopping for.
+  butterflies: ({ out, into, hit }) => 1.2 * out.person * Math.max(into.fits.stare, into.fits.triumph, into.fits.quiet) * hit,
+  crows: ({ out, into, hit }) => 1.2 * out.person * into.fits.stare * hit,
+  fade: ({ out, into, turn }) => Math.min(still(out.movement), still(into.movement)) * (turn ? 1 : 0.75),
+  luma: ({ out, into, turn }) => still(out.movement) * (0.5 + 0.5 * still(into.movement)) * (turn ? 1 : 0.8),
+  dip: ({ out, turn }) => still(out.movement) * (turn ? 1.1 : 0.3),
+  // Light floods in when the music does.
+  flash: ({ hit, turn }) => hit * (turn ? 1 : 0.4),
+  burn: ({ out, hit, turn }) => (turn ? 0.5 + 0.4 * Math.max(hit, still(out.movement)) : 0.35),
+}
+/** A cut needs at least this much reason to be anything else. */
+const ENOUGH = 0.3
+/** Strong enough to be used only once in an edit. */
+const ONCE: TransitionType[] = ['butterflies', 'crows', 'spin', 'glitch']
+
+export interface TransitionChoice {
+  /** The transitions to use. */
+  pool: TransitionType[]
+  /** Picked by hand: at least one of them shows, on the cut that suits it best. */
+  picked?: boolean
+  /** Only dress the cuts the plan already gave a transition. */
+  planned?: boolean
+  /** What's in each shot. Left out, nothing is known about any of them. */
+  reads?: ShotRead[]
+}
+
+/**
+ * The edit's shots with their transitions drawn from `pool`, each where the shots either side and the
+ * music give it a reason; every other cut is a hard cut. Ones set by hand and locked shots stay.
+ */
+export function chooseTransitions(plan: EditPlan, { pool, picked, planned, reads }: TransitionChoice): Shot[] {
+  const picks = pool.filter((t) => t in REASONS) as (keyof typeof REASONS)[]
   const rng = createRng(plan.seed ^ 0x5f3759df)
   const base = Math.min(0.4, 30 / Math.max(40, plan.bpm ?? 120))
-  let last: TransitionType | null = null
-  return plan.shots.map((shot, i) => {
+  const cut: Transition = { type: 'cut', duration: 0 }
+  const at = (s: Shot) => ({ source: s.clipId, at: s.srcStart })
+  const lately: TransitionType[] = []
+  let runnerUp: { i: number; type: TransitionType; score: number } | null = null
+
+  const shots = plan.shots.map((shot, i) => {
     // Draw for every shot, used or not, so changing one shot never reshuffles the rest.
-    const [roll, choice] = [rng(), rng()]
-    if (i === 0 || shot.locked || shot.transition.byHand) return shot
+    const [roll, ...taste] = [rng(), ...picks.map(() => rng())]
+    const own = shot.transition
+    if (i === 0 || shot.locked || own.byHand || own.type === 'panels') return shot
     const before = plan.shots[i - 1]
-    const at = (s: Shot) => ({ source: s.clipId, at: s.srcStart })
-    if (!picks.length || roll > (RATE[shot.phase ?? 'ride'] ?? 0) || sameMoment(at(before), at(shot)))
-      return { ...shot, transition: { type: 'cut', duration: 0 } }
-    // The same transition twice running looks like the only one there is.
-    const fresh = picks.length > 1 ? picks.filter((t) => t !== last) : picks
-    last = fresh[Math.floor(choice * fresh.length)]
-    return { ...shot, transition: { type: last, duration: transitionLength(last, base, before, shot) } }
+    const phase = shot.phase ?? 'ride'
+    if (!picks.length || !(phase in RATE) || sameMoment(at(before), at(shot))) return { ...shot, transition: cut }
+    const join: Join = {
+      out: reads?.[i - 1] ?? UNREAD,
+      into: reads?.[i] ?? UNREAD,
+      hit: hitOn(plan.hits, shot.start),
+      turn: shot.phase !== before.phase || shot.mood !== before.mood,
+    }
+    const ranked = picks
+      .map((type, k) => ({ type, reason: REASONS[type](join), score: REASONS[type](join) * (0.75 + 0.5 * taste[k]) }))
+      .map((p) => (p.type === own.type ? { ...p, score: p.score * 1.4 } : p))
+      .filter(
+        (p) =>
+          !(ONCE.includes(p.type) ? lately : lately.slice(-(Math.min(2, picks.length - 1) || 0))).includes(p.type) || picks.length === 1,
+      )
+      .sort((a, b) => b.score - a.score)
+    const [top] = ranked
+    if (top && top.score > (runnerUp?.score ?? 0)) runnerUp = { i, type: top.type, score: top.score }
+    const due = planned ? own.type !== 'cut' : roll <= (RATE[phase] ?? 0)
+    if (!due || !top || top.reason < ENOUGH) return { ...shot, transition: cut }
+    lately.push(top.type)
+    return { ...shot, transition: { type: top.type, duration: transitionLength(top.type, base, before, shot) } }
   })
+  const best = runnerUp as { i: number; type: TransitionType } | null
+  if (picked && !lately.length && best) {
+    const { i, type } = best
+    shots[i] = { ...shots[i], transition: { type, duration: transitionLength(type, base, shots[i - 1], shots[i]) } }
+  }
+  return shots
+}
+
+/** How hard the music lands on a cut. An edit with no hits marked is an even guess. */
+function hitOn(hits: Hit[], t: number): number {
+  if (!hits.length) return 0.6
+  const on = hits.filter((h) => Math.abs(h.time - t) < 0.06)
+  return Math.max(0.2, ...on.map((h) => (h.kind === 'drop' ? 1 : h.strength)))
 }

@@ -7,6 +7,7 @@ import type { EffectId } from '../lib/fx/catalog'
 import { effectLevel, ownLevel, packFor, type Dress, type PackChoice } from '../lib/fx/stack'
 import type { TransitionType } from '../lib/types'
 import { recut } from './actions'
+import { renderPlan } from './derive'
 import { playhead } from './playhead'
 import { activeDraft, getState, toast, updateSettings } from './store'
 
@@ -21,7 +22,7 @@ export function setEffect(id: EffectId, level: number) {
 export function toggleEffect(dress: Dress, id: EffectId) {
   const on = effectLevel(dress, id) > 0
   setEffect(id, on ? 0 : ownLevel(dress, id) || ADDED)
-  if (!on) showOff()
+  if (!on) showOff(id)
 }
 
 /** Dress the edit in a pack: its effects, its colour and its transitions, in place of your changes. */
@@ -33,11 +34,15 @@ export function choosePack(pack: PackChoice) {
 /** The transitions the edit uses when you haven't picked any. */
 export const ownTransitions = (dress: Dress) => (dress.pack === 'style' ? styleTransitions(dress.style) : packFor(dress).transitions)
 
-/** While paused, jump to the drop, where most effects are. */
-function showOff() {
-  if (playhead.playing) return
-  const drop = activeDraft()?.plan.shots.find((s) => s.phase === 'hero')
-  if (drop) playhead.seek(drop.start + 0.2)
+/** While paused, jump to where this effect happens, or to the first one there is. */
+function showOff(id?: EffectId) {
+  const draft = activeDraft()
+  if (playhead.playing || !draft) return
+  const { shots } = renderPlan(draft, getState())
+  const shows = shots.find((s) => s.cue && (!id || (s.cue.ids as EffectId[]).includes(id)))
+  const drop = shots.find((s) => s.phase === 'hero')
+  if (shows?.cue) playhead.seek(Math.min(shows.cue.at + 0.5, shows.end - 0.05))
+  else if (drop) playhead.seek(drop.start + 0.2)
 }
 
 export function toggleTransition(dress: Dress, type: TransitionType) {

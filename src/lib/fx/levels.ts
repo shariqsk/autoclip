@@ -36,7 +36,7 @@ const RELEASE = 0.5
 
 const unit = (v: number) => Math.min(1, Math.max(0, v))
 
-const NEEDS = VFX_IDS.map((id) => VFX[id].needs)
+const PERSON = VFX_IDS.map((id) => VFX[id].person)
 
 /**
  * `hits` are the ones at or shortly before `t`, oldest first; `shot` is the one on screen,
@@ -73,9 +73,9 @@ export function vfxAt(shot: Shot, hits: Hit[], t: number, clear: [number, number
     if (!amount) return 0
     if (cue?.ids.includes(id)) {
       if (VFX[id].trigger === 'hit') return age >= 0 && age < (HIT_LENGTH[id] ?? HIT_TAIL) ? amount : 0
-      return amount * cued * (NEEDS[i] ? leave : 1)
+      return amount * cued * (PERSON[i] ? leave : 1)
     }
-    if (NEEDS[i]) return amount * Math.min(arrive, leave)
+    if (PERSON[i]) return amount * Math.min(arrive, leave)
     if (VFX[id].trigger === 'hold') return amount
     return hitAge < (HIT_LENGTH[id] ?? HIT_TAIL) ? amount * power : 0
   })
@@ -90,19 +90,8 @@ export function vfxAt(shot: Shot, hits: Hit[], t: number, clear: [number, number
   }
 }
 
-/** What has to be known about the person: which pixels they are, or where their body is too. */
-export interface PersonNeeds {
-  matte: boolean
-  pose: boolean
-}
+/** Whether any shot needs the person cut out, so the model can be loaded ahead of time. */
+export const shotsNeedPerson = (shots: Shot[]) => shots.some((s) => VFX_IDS.some((id, i) => PERSON[i] && (s.vfx?.[id] ?? 0) > 0.01))
 
-const needsOf = (on: (i: number) => boolean): PersonNeeds => {
-  const pose = NEEDS.some((n, i) => n === 'pose' && on(i))
-  return { pose, matte: pose || NEEDS.some((n, i) => n === 'matte' && on(i)) }
-}
-
-/** What any shot will need, so the models can be loaded ahead of time. */
-export const shotsNeed = (shots: Shot[]) => needsOf((i) => shots.some((s) => (s.vfx?.[VFX_IDS[i]] ?? 0) > 0.01))
-
-/** What this frame needs. */
-export const frameNeeds = (frame: VfxFrame) => needsOf((i) => frame.levels[i] > 0.01)
+/** Whether this frame does. */
+export const frameNeedsPerson = (frame: VfxFrame) => frame.levels.some((v, i) => PERSON[i] && v > 0.01)

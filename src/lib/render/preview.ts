@@ -5,7 +5,7 @@ import { drawBehind, drawCaptions, type CaptionOptions } from '../captions/rende
 import { loadPeople } from '../people/matte'
 import { SubjectTracker } from '../people/subject'
 import { speedAt } from '../edit/speed'
-import { frameNeeds, shotsNeed } from '../fx/levels'
+import { frameNeedsPerson, shotsNeedPerson } from '../fx/levels'
 import { frameAt, layerAt, shotIndexAt, type Layer } from '../edit/timeline'
 import type { ClipAnalysis, EditPlan } from '../types'
 import { Compositor, holdsPerson, type LayerInput, type Look } from './compositor'
@@ -135,13 +135,12 @@ export class PreviewEngine {
     if (this.offset > this.duration) this.offset = 0
     // Effects and text that work around the person need the segmenter: start loading it now, so it's
     // ready when they come up.
-    const needs = shotsNeed(project.plan.shots)
     if (
-      needs.matte ||
+      shotsNeedPerson(project.plan.shots) ||
       project.plan.shots.some((s) => holdsPerson(s.transition.type)) ||
       (project.captions?.titleBehind && project.plan.captions.some((l) => l.title))
     )
-      void loadPeople(needs)
+      void loadPeople()
         .then(() => (this.dirty = true))
         .catch(() => {})
     if (audioChanged && this.playing) this.startAudio(this.currentTime)
@@ -344,9 +343,8 @@ export class PreviewEngine {
       this.captionShown = false
     }
     const behind = this.drawBehind(t, a)
-    const needs = frameNeeds(state.fx.vfx)
-    const cutOut = !!a && (state.transition ? holdsPerson(state.transition.type) : behind || needs.matte)
-    this.compositor.setSubject(cutOut ? this.tracker.track(a, { fit: project.look.fit, aspect: width / height }, t, needs) : null)
+    const cutOut = !!a && (state.transition ? holdsPerson(state.transition.type) : behind || frameNeedsPerson(state.fx.vfx))
+    this.compositor.setSubject(cutOut ? this.tracker.track(a, { fit: project.look.fit, aspect: width / height }, t) : null)
     this.compositor.render({ a, b, transition: state.transition, fx: state.fx, look: project.look, time: t })
     this.dirty = this.compositor.unfinished
     if (!this.warm && this.compositor.ready) {

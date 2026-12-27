@@ -1,7 +1,7 @@
 // The drawings that flying things are made of, on one sheet. They're drawn light grey so any colour can
 // be laid over them, and hinged pieces (wings) grow from the left edge of their square.
 
-export const SPRITES = ['butterfly', 'moth', 'body', 'petal', 'glow', 'ring', 'crow', 'crowBody', 'star'] as const
+export const SPRITES = ['butterfly', 'moth', 'body', 'petal', 'glow', 'crow', 'crowBody', 'star'] as const
 export type Sprite = (typeof SPRITES)[number]
 
 const CELL = 256
@@ -177,20 +177,6 @@ const DRAW: Record<Sprite, (ctx: Ctx) => void> = {
       g.addColorStop(at, grey(1, a))
     ctx.fillStyle = g
     ctx.fillRect(0, 0, CELL, CELL)
-  },
-  ring(ctx) {
-    ctx.strokeStyle = grey(1)
-    ctx.shadowColor = grey(1)
-    for (const [r, w, blur] of [
-      [96, 3, 24],
-      [96, 2.5, 6],
-    ]) {
-      ctx.lineWidth = w
-      ctx.shadowBlur = blur
-      ctx.beginPath()
-      ctx.arc(128, 128, r, 0, Math.PI * 2)
-      ctx.stroke()
-    }
   },
   crow,
   crowBody(ctx) {

@@ -1,9 +1,9 @@
-// Following the person on screen through a shot. The models look at one frame at a time and change their
-// minds between them; this keeps what they say consistent, so effects stay stuck to the person.
+// Following the person on screen through a shot. The model looks at one frame at a time and changes its
+// mind between them; this keeps what it says consistent, so effects stay stuck to the person.
 
 import type { FitMode } from '../types'
-import { bodyFrom, bodyFromMatte, mapBody, pickBody, steady, type Body, type Point } from './body'
-import { matteFrame, posesIn, type Matte } from './matte'
+import { bodyFromMatte, mapBody, steady, type Body, type Point } from './body'
+import { matteFrame, type Matte } from './matte'
 
 /** Part of the source picture, in fractions from the top-left. */
 export interface Region {
@@ -78,9 +78,6 @@ interface Look extends Pick<Sight, 'key' | 'frame'> {
   area: number
   /** When the cut-out was last a good one. */
   goodAt: number
-  /** Whether the body comes from the pose model, and whether it was asked this time. */
-  posed: boolean
-  looked: boolean
 }
 
 export class SubjectTracker {
@@ -88,11 +85,11 @@ export class SubjectTracker {
   private last: Look | null = null
   private looks = 0
 
-  /** Find the person in this frame. Null until the models are loaded. */
-  track(sight: Sight, view: { fit: FitMode; aspect: number }, time: number, wants: { pose: boolean }): Subject | null {
+  /** Find the person in this frame. Null until the model is loaded. */
+  track(sight: Sight, view: { fit: FitMode; aspect: number }, time: number): Subject | null {
     const before = this.last?.key === sight.key ? this.last : null
     // A frame that's still showing has nothing new in it.
-    if (before && sight.frame !== undefined && before.frame === sight.frame && (!wants.pose || before.looked)) return before.subject
+    if (before && sight.frame !== undefined && before.frame === sight.frame) return before.subject
     const last = before && time >= before.time && time - before.time < 0.25 ? before : null
     const dt = last ? time - last.time : 0
     const region = regionOf(sight, view.fit, view.aspect)
@@ -112,16 +109,7 @@ export class SubjectTracker {
 
     const toSource = (p: Point): Point => ({ x: region.x + p.x * region.width, y: region.y + p.y * region.height })
     let body: Body | null = last?.subject.body ?? null
-    let posed = last?.posed ?? false
-    if (wants.pose) {
-      const found = posesIn(picture).map((l) => mapBody(bodyFrom(l), toSource))
-      const next = pickBody(found, posed ? body : null, { x: sight.focusX, y: sight.focusY })
-      if (next) {
-        body = body && posed ? steady(body, next, dt) : next
-        posed = true
-      }
-    }
-    if (!posed && area > 0.01) {
+    if (area > 0.01) {
       const aspect = (region.width * sight.width) / (region.height * sight.height)
       const rough = bodyFromMatte(shown.matte, aspect)
       const next = rough && mapBody(rough, toSource)
@@ -132,7 +120,7 @@ export class SubjectTracker {
     const was = last?.subject.presence ?? there
     const presence = was + (there - was) * (1 - Math.exp(-dt / (there > was ? 0.08 : 0.2)))
     const subject: Subject = { ...shown, body, presence, dt, look: ++this.looks }
-    this.last = { key: sight.key, frame: sight.frame, time, subject, area, goodAt, posed, looked: wants.pose }
+    this.last = { key: sight.key, frame: sight.frame, time, subject, area, goodAt }
     return subject
   }
 

@@ -84,10 +84,10 @@ export class SwatchPainter {
     this.pictures = next
     this.subject = null
     // Without the segmenter the effects that need it show the plain picture.
-    await loadPeople({ pose: true }).catch(() => {})
+    await loadPeople().catch(() => {})
     if (this.pictures !== next) return
     const view = { fit: LOOK.fit, aspect: SWATCH_SIZE.width / SWATCH_SIZE.height }
-    this.subject = new SubjectTracker().track(this.layer(next[0], 'sample'), view, 0, { pose: true })
+    this.subject = new SubjectTracker().track(this.layer(next[0], 'sample'), view, 0)
   }
 
   private layer(source: OffscreenCanvas, key: string, sway = 0): LayerInput {

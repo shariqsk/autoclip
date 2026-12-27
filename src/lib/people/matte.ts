@@ -1,9 +1,8 @@
-// Finding the person in a frame, so things can sit behind them, wrap around them and stick to them.
-// MediaPipe's selfie segmenter says which pixels are a person, and its pose landmarker where their
-// shoulders and head are. Both run on the GPU in a few milliseconds a frame. Loaded the first
-// time they're needed; everything stays on this device.
+// Finding the person in a frame, so things can sit behind them, wrap around them and come from them.
+// MediaPipe's selfie segmenter says which pixels are a person, on the GPU in a few milliseconds a
+// frame. Loaded the first time it's needed; everything stays on this device.
 
-import type { ImageSegmenter, NormalizedLandmark, PoseLandmarker } from '@mediapipe/tasks-vision'
+import type { ImageSegmenter } from '@mediapipe/tasks-vision'
 
 export interface Matte {
   /** 0–255 per pixel, rows from the top: how much of each pixel is a person. */
@@ -45,19 +44,9 @@ const segmenter = lazy<ImageSegmenter>(async () => {
   })
 })
 
-const landmarker = lazy<PoseLandmarker>(async () => {
-  const { PoseLandmarker } = await import('@mediapipe/tasks-vision')
-  return PoseLandmarker.createFromOptions(wasm(), {
-    baseOptions: { modelAssetBuffer: await model('pose_landmarker_lite.task'), delegate: 'GPU' },
-    runningMode: 'IMAGE',
-    numPoses: 2,
-  })
-})
-
 /** Load what an edit needs to find people. Resolves when it can. */
-export async function loadPeople({ pose }: { pose: boolean }): Promise<void> {
-  // Without the landmarker, effects that hang on the shoulders go by the outline instead.
-  await Promise.all([segmenter.load(), pose ? landmarker.load().catch(() => null) : null])
+export async function loadPeople(): Promise<void> {
+  await segmenter.load()
 }
 
 /** Which pixels are a person, or null if the segmenter isn't loaded yet. */
@@ -71,17 +60,6 @@ export function matteFrame(source: TexImageSource): Matte | null {
     const data = new Uint8Array(f.length)
     for (let i = 0; i < f.length; i++) data[i] = Math.round(Math.min(1, Math.max(0, f[i])) * 255)
     return { data, width: mask.width, height: mask.height }
-  } finally {
-    result.close()
-  }
-}
-
-/** The body landmarks of each person found, as fractions of the frame from the top-left. */
-export function posesIn(source: TexImageSource): NormalizedLandmark[][] {
-  if (!landmarker.ready) return []
-  const result = landmarker.ready.detect(source as Parameters<PoseLandmarker['detect']>[0])
-  try {
-    return result.landmarks
   } finally {
     result.close()
   }

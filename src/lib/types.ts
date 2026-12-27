@@ -150,7 +150,6 @@ export type VfxId =
   | 'butterflies'
   | 'crows'
   | 'petals'
-  | 'halo'
   | 'aura'
   | 'outline'
   | 'clones'
@@ -211,12 +210,12 @@ export interface Shot {
   end: number
   /** Where in the clip this shot starts, in seconds. */
   srcStart: number
+  speed: SpeedRamp
   /**
    * In a rendered plan: the scene of the clip this shot is in, in the clip's seconds. Transitions run a little past
    * both ends of a shot, and hold its last frame rather than show the next scene.
    */
   scene?: [number, number]
-  speed: SpeedRamp
   /** Transition from the previous shot into this one. */
   transition: Transition
   fx: ShotFx

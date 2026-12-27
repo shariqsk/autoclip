@@ -3,7 +3,7 @@ import { getStyle } from '../edit/presets'
 import type { Hit, Shot } from '../types'
 import { STYLES, TRANSITION_NAMES } from '../edit/presets'
 import { EFFECT_IDS, EFFECTS, VFX_IDS } from './catalog'
-import { frameNeeds, NO_VFX, shotsNeed, vfxAt } from './levels'
+import { frameNeedsPerson, NO_VFX, shotsNeedPerson, vfxAt } from './levels'
 import { UNREAD, type Reason, type ShotRead } from './moments'
 import { direct, getPack, PACKS } from './packs'
 import { applyStack, effectLevel, type PackChoice } from './stack'
@@ -164,31 +164,30 @@ describe('effects over time', () => {
   })
 
   it('starts a moment on the music, and lets it go', () => {
-    const cued: Shot = { ...hero, end: 10, vfx: { halo: 1, rain: 0.5 }, cue: { ids: ['halo'], at: 5, until: 7 } }
+    const cued: Shot = { ...hero, end: 10, vfx: { butterflies: 1, rain: 0.5 }, cue: { ids: ['butterflies'], at: 5, until: 7 } }
     const at = (t: number, id: (typeof VFX_IDS)[number]) => vfxAt(cued, [], t).levels[VFX_IDS.indexOf(id)]
-    expect([at(4.9, 'halo'), at(5.5, 'halo'), at(7.1, 'halo')]).toEqual([0, 1, 0])
-    expect(at(6.75, 'halo')).toBeCloseTo(0.5)
+    expect([at(4.9, 'butterflies'), at(5.5, 'butterflies'), at(7.1, 'butterflies')]).toEqual([0, 1, 0])
+    expect(at(6.75, 'butterflies')).toBeCloseTo(0.5)
     expect(at(4.9, 'rain')).toBe(0.5)
     expect(vfxAt(cued, [], 5.5).since).toBeCloseTo(0.5)
     expect(vfxAt(cued, [], 5.5).shot[0]).toBeCloseTo(1.5)
   })
 
-  it('looks for the person, and their body, only when something needs it', () => {
-    const none = { matte: false, pose: false }
-    expect(frameNeeds(NO_VFX)).toEqual(none)
-    expect(frameNeeds(vfxAt({ ...hero, vfx: { aura: 0.5 } }, [], 4.5))).toEqual({ matte: true, pose: false })
-    expect(shotsNeed([hero, { ...hero, vfx: { rain: 1 } }])).toEqual(none)
-    expect(shotsNeed([hero, { ...hero, vfx: { halo: 0.3 } }])).toEqual({ matte: true, pose: true })
+  it('looks for the person only when something needs them', () => {
+    expect(frameNeedsPerson(NO_VFX)).toBe(false)
+    expect(frameNeedsPerson(vfxAt({ ...hero, vfx: { aura: 0.5 } }, [], 4.5))).toBe(true)
+    expect(shotsNeedPerson([hero, { ...hero, vfx: { rain: 1 } }])).toBe(false)
+    expect(shotsNeedPerson([hero, { ...hero, vfx: { butterflies: 0.3 } }])).toBe(true)
   })
 
   it('brings what is tied to the person in after a transition and out before the next', () => {
-    const worn = { ...hero, vfx: { halo: 1, embers: 1 } }
+    const worn = { ...hero, vfx: { butterflies: 1, embers: 1 } }
     const at = (t: number, id: (typeof VFX_IDS)[number]) => vfxAt(worn, [], t, [4.2, 5.8]).levels[VFX_IDS.indexOf(id)]
-    expect(at(4.1, 'halo')).toBe(0)
+    expect(at(4.1, 'butterflies')).toBe(0)
     expect(at(4.1, 'embers')).toBe(1)
-    expect(at(5, 'halo')).toBe(1)
-    expect(at(5.9, 'halo')).toBe(0)
+    expect(at(5, 'butterflies')).toBe(1)
+    expect(at(5.9, 'butterflies')).toBe(0)
     // On a hard cut they're simply there.
-    expect(vfxAt(worn, [], 4.01).levels[VFX_IDS.indexOf('halo')]).toBe(1)
+    expect(vfxAt(worn, [], 4.01).levels[VFX_IDS.indexOf('butterflies')]).toBe(1)
   })
 })

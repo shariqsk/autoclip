@@ -4,13 +4,7 @@ import { OBJECTS, SWARMS, type Scene } from '.'
 
 const body: Body = {
   neck: { x: 0.28, y: 0.6 },
-  head: { x: 0.28, y: 0.72 },
   hips: { x: 0.28, y: 0.35 },
-  shoulders: [
-    { x: 0.21, y: 0.6 },
-    { x: 0.35, y: 0.6 },
-  ],
-  facing: 1,
 }
 
 const scene = (since: number, who: Body | null = body): Scene => ({
@@ -40,14 +34,7 @@ describe('things in the shot', () => {
     }
   })
 
-  it('puts no halo beside a head it is not sure of', () => {
-    const halo = OBJECTS.find(([id]) => id === 'halo')![1]
-    const away = scene(0.8, { ...body, facing: 0 })
-    halo(away, 1)
-    expect([...away.back, ...away.front].every((q) => q.alpha === 0)).toBe(true)
-  })
-
-  it.each(OBJECTS.filter(([id]) => id !== 'halo'))('%s: fly free of the person once they have left', (_, draw) => {
+  it.each(OBJECTS)('%s: fly free of the person once they have left', (_, draw) => {
     const [here, moved] = [scene(1.2), scene(1.2, { ...body, neck: { x: 0.5, y: 0.6 }, hips: { x: 0.5, y: 0.2 } })]
     draw(here, 1)
     draw(moved, 1)

@@ -3,11 +3,9 @@
 import type { TransitionType, VfxId } from '../../types'
 import { butterflies, butterflySwarm, crows, crowSwarm, petals } from './flying'
 import type { Scene } from './scene'
-import { halo } from './worn'
 
 /** Back to front, for the ones on the same side of the person. */
 export const OBJECTS: [VfxId, (scene: Scene, level: number) => void][] = [
-  ['halo', halo],
   ['petals', petals],
   ['crows', crows],
   ['butterflies', butterflies],

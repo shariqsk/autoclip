@@ -124,7 +124,7 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 | Set               | What happens                                                            |
 | ----------------- | ----------------------------------------------------------------------- |
 | **Metamorphosis** | Violet dusk, a line of light, and butterflies pouring out of the drop   |
-| **Divine**        | Black and gold: light behind the head, and gold in the air              |
+| **Divine**        | Black and gold: one light on them, and the rest falls away              |
 | **Phantom**       | Cold and nearly black: crows, and copies stepping out of the dark       |
 | **Ignite**        | Amber light and real heat, until the whole room is burning              |
 | **After dark**    | Deep blue night, neon tube light, and movement that leaves a trace      |
@@ -133,9 +133,9 @@ Every shot gets a mood, read from movement, light, shot types and the expression
 | **Matchday**      | Floodlights: shots that open out of the dark, the glare or a blur       |
 | **Home video**    | Found footage: tape colour, leaks of light, memories out of order       |
 
-**Effects.** 35 of them, each sampled live on your own footage. Tap to add or remove one, slide to set how much. One you add goes on the moments that suit it best, and weather and texture run all the way through. Nothing you do there moves a cut.
+**Effects.** 34 of them, each sampled live on your own footage. Tap to add or remove one, slide to set how much. One you add goes on the moments that suit it best, and weather and texture run all the way through. Nothing you do there moves a cut.
 
-- **From the person:** butterflies, crows and blossom that burst out from behind them and fly free, and light behind the head.
+- **From the person:** butterflies, crows and blossom that burst out from behind them and fly free.
 - **Change the person:** an aura, a neon outline, shadow clones.
 - **Change the world:** a galaxy or an inferno behind them, a spotlight, colour pop.
 - **On the hits:** shockwave, zoom burst, lens punch, beat punch, camera shake, RGB split, white flash, strobe.
@@ -329,7 +329,7 @@ AutoClip stands on open models and open-source software.
 | [ONNX conversions](https://huggingface.co/onnx-community)                                                                             | Hugging Face onnx-community     | Browser-ready versions of the above                 | Same as each model |
 | [CLIP ViT-B/32](https://github.com/openai/CLIP) (8-bit image encoder)                                                                 | OpenAI                          | Reading shot types for the mix                      | MIT                |
 | [SSD MobileNet v1, 68-point landmarks, face recognition and expressions](https://github.com/vladmandic/face-api) (ships with the app) | Vincent Mühler, Vladimir Mandic | Finding the cast, reading moods                     | MIT                |
-| [Selfie segmenter and pose landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (ship with the app)     | Google MediaPipe                | Cutting out and following the person effects are on | Apache 2.0         |
+| [Selfie segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) (ships with the app)                        | Google MediaPipe                | Cutting out and following the person effects are on | Apache 2.0         |
 
 **Software:** [Mediabunny](https://mediabunny.dev) (MPL 2.0) for WebCodecs decoding and MP4 muxing, [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0), [kokoro-js](https://github.com/hexgrad/kokoro) (Apache 2.0), [ONNX Runtime Web](https://onnxruntime.ai) (MIT), [face-api](https://github.com/vladmandic/face-api) and TensorFlow.js (MIT, Apache 2.0), React, Vite, Tailwind CSS, [Lucide](https://lucide.dev) (ISC) and [Electron](https://www.electronjs.org) (MIT).
 

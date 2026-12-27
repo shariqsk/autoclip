@@ -1,22 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { toFrame } from '../render/framing'
-import { bodyFromMatte, mapBody, pickBody, steady, type Body } from './body'
+import { bodyFromMatte, mapBody, steady, type Body } from './body'
 import { pixelsOf, regionOf } from './subject'
 
 const body: Body = {
   neck: { x: 0.5, y: 0.3 },
-  head: { x: 0.5, y: 0.2 },
   hips: { x: 0.5, y: 0.6 },
-  shoulders: [
-    { x: 0.42, y: 0.3 },
-    { x: 0.58, y: 0.3 },
-  ],
-  facing: 1,
 }
 
 const wide = { width: 1920, height: 1080, focusX: 0.5, focusY: 0.5 }
 
-describe('the part of the picture the models look at', () => {
+describe('the part of the picture the model looks at', () => {
   it('is what a cropped shot shows, with a little room around it', () => {
     const r = regionOf(wide, 'fill', 9 / 16)
     expect(r.height).toBe(1)
@@ -61,11 +55,6 @@ describe('placing a point of the picture in the frame', () => {
 describe('following a body', () => {
   const at = (x: number): Body => mapBody(body, (p) => ({ x: p.x + x, y: p.y }))
 
-  it('stays with the person it was following', () => {
-    const found = [at(0.3), at(0.02)]
-    expect(pickBody(found, body, { x: 0.8, y: 0.5 })).toBe(found[1])
-  })
-
   it('smooths small jitters, and catches up with real movement', () => {
     const jitter = steady(body, at(0.004), 1 / 30).neck.x - body.neck.x
     expect(jitter).toBeLessThan(0.003)
@@ -74,13 +63,12 @@ describe('following a body', () => {
     expect(b.neck.x - body.neck.x).toBeGreaterThan(0.25)
   })
 
-  it('makes a rough one out of the outline when there is no pose to go by', () => {
+  it('reads one from an outline', () => {
     const [width, height] = [40, 40]
     const data = new Uint8Array(width * height)
     for (let y = 8; y < 40; y++) for (let x = 14; x < 26; x++) data[y * width + x] = 255
     const found = bodyFromMatte({ data, width, height }, 1)!
     expect(found.neck.x).toBeCloseTo(0.49, 1)
-    expect(found.head.y).toBeLessThan(found.neck.y)
     expect(found.hips.y).toBeGreaterThan(found.neck.y)
     expect(bodyFromMatte({ data: new Uint8Array(width * height), width, height }, 1)).toBeNull()
   })

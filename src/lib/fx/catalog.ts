@@ -35,8 +35,8 @@ export interface Vfx extends EffectBase {
   phases: PhaseWeights
   /** 'hit' fires on drops, bar lines and cuts and dies away; 'hold' stays up; 'cut' is a way into the shot. */
   trigger: 'hit' | 'hold' | 'cut'
-  /** Needs the person cut out of the frame, or their shoulders and head found as well. */
-  needs?: 'matte' | 'pose'
+  /** Needs the person cut out of the frame. */
+  person?: true
   /**
    * What has to be happening in the footage for it to make sense, and how well each suits it, 0–1. An
    * effect with none is a texture or weather, which doesn't need a reason.
@@ -87,7 +87,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: POSES,
     trigger: 'hold',
     suits: { stare: 1, triumph: 0.8, quiet: 0.7 },
-    needs: 'matte',
+    person: true,
     tint: '#338cff',
   },
   crows: {
@@ -97,7 +97,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: POSES,
     trigger: 'hold',
     suits: { stare: 1, quiet: 0.5 },
-    needs: 'matte',
+    person: true,
   },
   petals: {
     name: 'Blossom',
@@ -106,18 +106,8 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: EVERYWHERE,
     trigger: 'hold',
     suits: { quiet: 1, stare: 0.8, triumph: 0.8 },
-    needs: 'matte',
+    person: true,
     tint: '#ff9ec2',
-  },
-  halo: {
-    name: 'Halo',
-    note: 'A ring of light and turning rays behind their head',
-    group: 'summon',
-    phases: { ...RARE, intro: 0.7 },
-    trigger: 'hold',
-    suits: { stare: 1, quiet: 0.8, triumph: 0.6 },
-    needs: 'pose',
-    tint: '#ffc75c',
   },
   aura: {
     name: 'Aura',
@@ -126,7 +116,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: { intro: 0.8, build: 0.4, hero: 1, flurry: 0.6, ride: 0.7, outro: 0.8 },
     trigger: 'hold',
     suits: { stare: 1 },
-    needs: 'matte',
+    person: true,
     tint: '#ff991a',
   },
   outline: {
@@ -136,7 +126,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: { intro: 0.6, build: 0.5, hero: 1, flurry: 0.8, ride: 0.8, outro: 0.8 },
     trigger: 'hold',
     suits: { stare: 1 },
-    needs: 'matte',
+    person: true,
     tint: '#40a6ff',
   },
   clones: {
@@ -146,7 +136,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: RARE,
     trigger: 'hold',
     suits: { stare: 1 },
-    needs: 'matte',
+    person: true,
     tint: '#739eff',
   },
   galaxy: {
@@ -156,7 +146,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: RARE,
     trigger: 'hold',
     suits: { stare: 1, quiet: 0.8 },
-    needs: 'matte',
+    person: true,
     tint: '#6b3df2',
   },
   inferno: {
@@ -166,7 +156,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: { ...RARE, flurry: 0.6 },
     trigger: 'hold',
     suits: { stare: 1 },
-    needs: 'matte',
+    person: true,
     tint: '#ff5c0d',
   },
   spotlight: {
@@ -176,7 +166,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: { intro: 1, hero: 0.8, ride: 0.6, outro: 1 },
     trigger: 'hold',
     suits: { stare: 1, quiet: 0.8 },
-    needs: 'matte',
+    person: true,
   },
   isolate: {
     name: 'Colour pop',
@@ -185,7 +175,7 @@ export const VFX: Record<VfxId, Vfx> = {
     phases: EVERYWHERE,
     trigger: 'hold',
     suits: { stare: 0.9, quiet: 1 },
-    needs: 'matte',
+    person: true,
   },
   lightning: {
     name: 'Lightning',

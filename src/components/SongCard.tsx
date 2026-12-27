@@ -1,7 +1,7 @@
 // 01 SOUND: the song as AutoClip hears it. Tale-of-the-tape stats, the full waveform with its
 // sections, drops and bar ticks, and the stretch of song the edit uses (drag it to move the edit).
 
-import { Link2, RefreshCw, Search } from 'lucide-react'
+import { Link2, ListMusic, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SongAnalysis } from '../lib/types'
 import { desktop } from '../lib/desktop'
@@ -152,7 +152,7 @@ export function SongCard() {
         {desktop && (
           <>
             <button className="btn btn-bare btn-sm btn-sq" title="Find a song by name" onClick={() => openFinder('song')}>
-              <Search className="size-3" />
+              <ListMusic className="size-3" />
             </button>
             <button
               className="btn btn-bare btn-sm btn-sq"

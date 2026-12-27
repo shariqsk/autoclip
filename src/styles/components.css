@@ -903,7 +903,8 @@
   /* The cast: people found in the footage. */
   .cast-card {
     border: 1px solid var(--line);
-    border-radius: var(--r-ctl);
+    /* Layouts with pill-shaped controls would round the text off. */
+    border-radius: min(var(--r-ctl), 14px);
     background: var(--bg-2);
   }
   .cast-card-star {

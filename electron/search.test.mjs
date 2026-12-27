@@ -6,9 +6,9 @@ const video = (n, title, o = {}) => ({ id: id(n), title, channel: 'Channel', dur
 
 describe('search by name', () => {
   it('phrases a name the way editors look for footage', () => {
-    expect(searchTargets('  Israel   Adesanya ', 'packs')).toEqual([
-      'ytsearch20:Israel Adesanya scenepack',
-      'ytsearch20:Israel Adesanya clips for edits',
+    expect(searchTargets('  Marlon   Vantresse ', 'packs')).toEqual([
+      'ytsearch20:Marlon Vantresse scenepack',
+      'ytsearch20:Marlon Vantresse clips for edits',
     ])
     expect(searchTargets('Money $& Power', 'song')).toEqual(['ytsearch20:Money $& Power'])
     expect(searchTargets('   ', 'packs')).toEqual([])
@@ -40,22 +40,22 @@ describe('search by name', () => {
     const titles = mergeResults(
       [
         [
-          video(1, 'Adesanya podcast appearance'),
-          video(2, 'Adesanya edit'),
-          video(3, 'Adesanya in training'),
-          video(4, 'Adesanya scenepack 4K'),
-          video(5, 'Adesanya clips for edits'),
+          video(1, 'Vantresse podcast appearance'),
+          video(2, 'Vantresse edit'),
+          video(3, 'Vantresse in training'),
+          video(4, 'Vantresse scenepack 4K'),
+          video(5, 'Vantresse clips for edits'),
         ],
       ],
       'packs',
-      'Israel Adesanya',
+      'Marlon Vantresse',
     ).map((r) => r.title)
-    expect(titles.slice(0, 3)).toEqual(['Adesanya scenepack 4K', 'Adesanya clips for edits', 'Adesanya in training'])
+    expect(titles.slice(0, 3)).toEqual(['Vantresse scenepack 4K', 'Vantresse clips for edits', 'Vantresse in training'])
   })
 
   it('falls back to other footage of them before a scene pack of someone else', () => {
-    const lists = [[video(1, 'Alex Pereira scenepack')], [video(2, 'Israel Adesanya best knockouts')]]
-    expect(mergeResults(lists, 'packs', 'Israel Adesanya').map((r) => r.id)).toEqual([id(2), id(1)])
+    const lists = [[video(1, 'Dario Kolbeck scenepack')], [video(2, 'Marlon Vantresse best knockouts')]]
+    expect(mergeResults(lists, 'packs', 'Marlon Vantresse').map((r) => r.id)).toEqual([id(2), id(1)])
   })
 
   it('looks for highlights and b-roll next to scene packs by default', () => {
@@ -69,9 +69,9 @@ describe('search by name', () => {
 
   it('recognizes a name through a misspelling, an accent or half of it', () => {
     const titled = (title) => ({ title, channel: '' })
-    expect(mentions('Israel Adisania', titled('ADESANYA vs Pereira'))).toBe(true)
-    expect(mentions('Jose Aldo', titled('José Aldo leg kicks'))).toBe(true)
-    expect(mentions('Israel Adesanya', titled('Jon Jones scenepack'))).toBe(false)
+    expect(mentions('Marlon Vantrisce', titled('VANTRESSE vs Kolbeck'))).toBe(true)
+    expect(mentions('Rene Sorel', titled('René Sorel leg kicks'))).toBe(true)
+    expect(mentions('Marlon Vantresse', titled('Dario Kolbeck scenepack'))).toBe(false)
   })
 
   it('lists a video found twice once, and higher', () => {

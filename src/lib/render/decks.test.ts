@@ -22,6 +22,15 @@ class FakeVideo {
   addEventListener(type: string, run: unknown) {
     this.listeners[type] = run as () => void
   }
+  private onFrame: (() => void) | null = null
+  requestVideoFrameCallback(run: () => void) {
+    this.onFrame = run
+    return 1
+  }
+  /** Show the next picture. */
+  show() {
+    this.onFrame?.()
+  }
   arrive() {
     this.seeking = false
     this.readyState = 4
@@ -63,6 +72,17 @@ describe('decks', () => {
     decks.roll(cue(1, 3), 1)
     expect(videos.map((v) => v.paused)).toEqual([false, true, true])
     expect(decks.picture(cue(2, 40))).toBe(videos[1])
+  })
+
+  it('numbers the pictures, so a repaint of the same one can be told from a new one', () => {
+    const { decks, videos } = setup()
+    const shot = cue(1, 3)
+    decks.assign([shot])
+    videos[0].arrive()
+    const first = decks.frame(shot)
+    expect(decks.frame(shot)).toBe(first)
+    videos[0].show()
+    expect(decks.frame(shot)).not.toBe(first)
   })
 
   it('never opens more than a handful of players, however many clips there are', () => {

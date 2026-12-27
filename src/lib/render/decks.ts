@@ -29,7 +29,10 @@ type Player = Pick<
   HTMLVideoElement,
   'currentTime' | 'playbackRate' | 'paused' | 'seeking' | 'readyState' | 'src' | 'play' | 'pause' | 'load' | 'removeAttribute'
 > &
-  Pick<EventTarget, 'addEventListener'>
+  Pick<EventTarget, 'addEventListener'> & {
+    /** Absent in older browsers. */
+    requestVideoFrameCallback?: (run: () => void) => number
+  }
 
 interface Deck<V> {
   video: V
@@ -40,6 +43,8 @@ interface Deck<V> {
   open: boolean
   /** When it was sent to another frame, until it gets there. */
   sentAt: number | null
+  /** The number of the picture it's showing: each new picture on any player gets the next one. */
+  frame: number
 }
 
 /** The speed to play at to be back in sync shortly, `drift` seconds behind (or ahead, when negative). */
@@ -54,6 +59,7 @@ export class Decks<V extends Player = HTMLVideoElement> {
   private decks: Deck<V>[] = []
   /** How long a jump takes on this machine with this footage, in seconds, so the next one can aim ahead. */
   private jumpTime = 0.1
+  private pictures = 0
   private readonly create: () => V
   private readonly onPicture: () => void
   private readonly now: () => number
@@ -116,6 +122,12 @@ export class Decks<V extends Player = HTMLVideoElement> {
     return deck && deck.sentAt === null && deck.video.readyState >= 2 ? deck.video : null
   }
 
+  /** A number that changes whenever the shot's player shows another picture. Undefined where the browser can't say. */
+  frame(shot: Pick<Cue, 'shotId' | 'url'>): number | undefined {
+    const deck = this.find(shot)
+    return deck?.video.requestVideoFrameCallback ? deck.frame : undefined
+  }
+
   pause() {
     for (const d of this.decks) if (!d.video.paused) d.video.pause()
   }
@@ -149,15 +161,22 @@ export class Decks<V extends Player = HTMLVideoElement> {
   }
 
   private open(): Deck<V> {
-    const deck: Deck<V> = { video: this.create(), shotId: null, clipId: '', url: '', open: false, sentAt: null }
+    const deck: Deck<V> = { video: this.create(), shotId: null, clipId: '', url: '', open: false, sentAt: null, frame: 0 }
     const arrived = () => {
       if (deck.video.seeking) return
       // Opening the clip isn't part of a jump.
       if (deck.sentAt !== null && deck.open) this.jumpTime += (Math.min(1, this.now() - deck.sentAt) - this.jumpTime) * 0.3
       deck.open = true
       deck.sentAt = null
+      deck.frame = ++this.pictures
       this.onPicture()
     }
+    const shown = () => {
+      deck.frame = ++this.pictures
+      this.onPicture()
+      deck.video.requestVideoFrameCallback?.(shown)
+    }
+    deck.video.requestVideoFrameCallback?.(shown)
     deck.video.addEventListener('seeked', arrived)
     deck.video.addEventListener('loadeddata', arrived)
     this.decks.push(deck)

@@ -2,11 +2,13 @@
 // is on screen.
 
 /** What the decoder hands back: a drawn frame, or null where the clip has none at that time. */
-type Frame<C> = { canvas: C } | null
+type Frame<C> = { canvas: C; timestamp?: number } | null
 
 export class ShotReader<C = HTMLCanvasElement | OffscreenCanvas> {
   private index = -1
   private canvas: C | null = null
+  /** Where in the footage the frame on hand is from, so the same one twice can be told from a new one. */
+  timestamp: number | undefined
   private ended = false
   private pending: Promise<IteratorResult<Frame<C>, void>> | null = null
   private readonly frames: AsyncGenerator<Frame<C>, void, unknown>
@@ -31,7 +33,10 @@ export class ShotReader<C = HTMLCanvasElement | OffscreenCanvas> {
       this.pending = null
       this.index++
       if (next.done) this.ended = true
-      else this.canvas = next.value?.canvas ?? this.canvas
+      else if (next.value) {
+        this.canvas = next.value.canvas
+        this.timestamp = next.value.timestamp
+      }
     }
     this.prefetch()
     return this.canvas

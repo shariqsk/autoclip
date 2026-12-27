@@ -24,6 +24,21 @@ describe('shot reader', () => {
     expect(await r.at(2)).toBe('c')
   })
 
+  it('says which picture of the clip it handed back', async () => {
+    async function* decode() {
+      yield { canvas: 'a', timestamp: 1 }
+      yield { canvas: 'a', timestamp: 1 }
+      yield { canvas: 'b', timestamp: 1.04 }
+    }
+    const r = new ShotReader<string>(decode())
+    const seen: (number | undefined)[] = []
+    for (const i of [0, 1, 2]) {
+      await r.at(i)
+      seen.push(r.timestamp)
+    }
+    expect(seen).toEqual([1, 1, 1.04])
+  })
+
   it('decodes one frame ahead, and no further', async () => {
     const { reader: r, log } = reader(['a', 'b', 'c', 'd'])
     r.prefetch()

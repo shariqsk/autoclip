@@ -21,7 +21,7 @@ export interface ImportProgress {
 }
 
 /** What a search is after: a kind of footage, or a song. */
-export type SearchKind = 'mix' | 'packs' | 'highlights' | 'broll' | 'walkouts' | 'emotional' | 'any' | 'song'
+export type SearchKind = 'mix' | 'packs' | 'highlights' | 'broll' | 'scenes' | 'walkouts' | 'emotional' | 'any' | 'song'
 
 export interface SearchRequest {
   query: string

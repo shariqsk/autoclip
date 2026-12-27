@@ -19,6 +19,7 @@ const KINDS: { value: FootageKind; label: string; title: string }[] = [
   { value: 'packs', label: 'Scene packs', title: 'Compilations of clips made for editors' },
   { value: 'highlights', label: 'Highlights', title: 'The biggest moments' },
   { value: 'broll', label: 'B-roll', title: 'Training, behind the scenes and in between' },
+  { value: 'scenes', label: 'Scenes', title: 'The best scenes of a character, from a show or a film' },
   { value: 'walkouts', label: 'Walkouts', title: 'Walkouts, face-offs and still shots, for the intro' },
   { value: 'emotional', label: 'Emotional', title: 'Losses, tears and interviews, for a comeback story' },
   { value: 'any', label: 'Anything', title: 'Exactly what you type' },

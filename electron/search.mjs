@@ -12,6 +12,7 @@ const SEARCHES = {
   packs: ['% scenepack', '% clips for edits'],
   highlights: ['% highlights', '% best moments'],
   broll: ['% b roll', '% training footage', '% behind the scenes'],
+  scenes: ['% best scenes', '% scenes 4k no music'],
   walkouts: ['% walkout', '% face off stare down'],
   emotional: ['% emotional moment', '% interview after loss'],
   any: ['%'],
